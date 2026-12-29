@@ -262,7 +262,9 @@ def singable(rows, short=12):
 
 def vocals(W, words, f0):
     """-> phrases [(start s, end s, [(start, end, pitch, text)])]"""
-    x, sr = sf.read((glob.glob(glob.escape(W) + "/stems/*(vocals)*") + glob.glob(glob.escape(W) + "/*/vocals.opus"))[0], dtype="float32"); x = x.mean(1); h = sr // 100; n = min(len(x) // h, len(f0))
+    sound = glob.glob(glob.escape(W) + "/stems/*(vocals)*") + glob.glob(glob.escape(W) + "/*/vocals.opus")
+    if not sound: return []                                       # an instrumental that was finished before
+    x, sr = sf.read(sound[0], dtype="float32"); x = x.mean(1); h = sr // 100; n = min(len(x) // h, len(f0))
     db = 20 * np.log10(np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1)) + 1e-6); db = ss.medfilt(db, 5); loud = np.percentile(db, 90)
     f = f0[:n]; sung = (f > 60) & (db > loud - 24); midi = np.where(sung, 69 + 12 * np.log2(np.maximum(f, 1) / 440), np.nan)
     rows = []
