@@ -1,21 +1,49 @@
-# Full band parts from a recording (trial, 2026-12-29)
+# Full band parts from a recording
 
-Adds guitar, bass, keys, pro keys and vocals to a song the drum converter (../YARG-recordings) has already done.
-Drums, beats and bars are taken over from there; nothing in that folder is changed.
+One command turns an MP3 into a YARG song with drums, guitar, bass, keys and vocals, plus Real Guitar and Real Bass charts
+with strings and frets. No tab is needed:
 
-    W=work/summerof69                                  # holds mix.wav, drums.flac and notes.pkl (copied from the drum converter's work folder)
-    ../YARG-recordings/.venv/bin/audio-separator $W/mix.wav -m BS-Roformer-SW.ckpt --model_file_dir ../YARG-recordings/models --output_dir $W/stems --output_format WAV
+    cd YARG-band
+    .venv/bin/python fullband.py "song.mp3" --artist "Artist" --title "Title"
+
+It writes "Artist - Title (full band)" into YARG Songs. An instrument that hardly plays gets no part, and its sound stays in
+the backing track. The slow results are kept, so running it again is quick.
+
+## How it works
+
+1. The drum converter (../YARG-recordings) makes the drums, beats and bars, and separates the instruments.
+2. listen.py hears the notes of guitar, bass and keys, the sung pitch, and the words.
+3. band.py puts them on the beat and writes the five-fret, pro keys and vocal parts.
+4. fingering.py works out strings and frets: shapes a hand can hold, little hand movement, low frets and open strings first.
+   It notices drop D and other lowered tunings from the lowest notes.
+
+## What to expect
+
+Compared with a tab of one song: 94% of the rhythm guitar's picks were found at the right time (87% of the chord notes right),
+and 80% of the bass notes (97% of those with the right note).
+
+- All guitars on a recording end up in one part, used for both lead and rhythm.
+- No bends, slides or hammer-ons. Solos and heavily distorted chords are the least reliable.
+- Expert is what was heard; the easier Real Guitar levels are thinned out from it. Five-fret and vocals are Expert only.
+- Lead vocal only, no harmonies.
+
+## Step by step
+
+    W=../YARG-recordings/work/NAME                     # the drum converter's work folder for the song
     for k in notes pitch words bassline; do .venv/bin/python listen.py $W $k; done
-    .venv/bin/python band.py $W "Bryan Adams" "Summer Of '69"      # writes "... (full band trial)" in YARG Songs
-    .venv/bin/python check.py "SONG FOLDER" $W                     # YARG's loading rules
-    .venv/bin/python tabband.py $W TAB.gp5 [--low-d]               # score against a tab
+    .venv/bin/python band.py $W "Artist" "Title"       # writes "... (full band trial)" in YARG Songs
+    .venv/bin/python fingering.py $W "SONG FOLDER"     # Real Guitar and Bass from the recording
+    .venv/bin/python check.py "SONG FOLDER" $W         # YARG's loading rules
+    .venv/bin/python tabband.py $W TAB.gp5 [--low-d]   # score against a tab
 
 Libraries: audio-separator (BS-Roformer-SW), dettato (guitar/keys/bass notes), librosa pYIN (bass pitch), FCPE (sung pitch),
 mlx-whisper large-v3-turbo (words), pyphen (syllables). Expert only. Lead vocal only, no harmonies.
 On the five colours the frets follow the ups and downs of the tune; they are an arrangement, not the real fingering.
 Keys = the separator's "piano" + "other" tracks, so other sounds can end up in it.
 
-## Real Guitar, Rhythm and Bass (played on real instruments)
+## Real Guitar, Rhythm and Bass from a tab instead
+
+With a good Guitar Pro tab, lead and rhythm are separate and slides and bends are included.
 
     .venv/bin/python realguitar.py $W TAB.gp5 SONGFOLDER --rhythm "Guitar 1" --lead "Guitar 2" --low-d
 

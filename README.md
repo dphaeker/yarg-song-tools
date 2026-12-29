@@ -9,7 +9,7 @@ There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, share
 | Folder | What it does |
 |---|---|
 | [YARG-recordings](YARG-recordings/README.md) | MP3 to a YARG song with a drum part. Start here. |
-| [YARG-band](YARG-band/README.md) | Adds guitar, bass, keys and vocals to a song made with YARG-recordings. A trial, tried on one song. It also makes Real Guitar and Bass parts from a Guitar Pro tab, timed to the recording. |
+| [YARG-band](YARG-band/README.md) | MP3 to a full band song with one command: drums, guitar, bass, keys and vocals, plus Real Guitar and Bass with strings and frets. Newer and less tested than the drums. |
 | [YARG-drums](YARG-drums/README.md) | Guitar Pro tab to a YARG song, with a computer-played backing track. The other two use its chart writer. |
 
 ## How an MP3 becomes a song
@@ -35,6 +35,11 @@ Then make the example song, or use your own MP3:
     cd YARG-recordings
     export SSL_CERT_FILE=$(.venv/bin/python -m certifi)
     .venv/bin/python rec2yarg.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
+
+For the whole band instead of only the drums:
+
+    cd ../YARG-band
+    .venv/bin/python fullband.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
 
 The first run downloads the AI models, about 1 GB for the separation alone. After that it's about 3 minutes a song. Add the "YARG Songs" folder in YARG's settings and rescan.
 

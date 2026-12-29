@@ -221,14 +221,14 @@ def vocal_part(phrases, tick):
             note(out, s, e - s, np.clip(round(p), 36, 84) if p is not None else 60); busy = e + 1
     return part("PART VOCALS", out)
 
-def write_audio(W, folder):
+def write_audio(W, folder, parts=("bass", "guitar", "keys", "vocals")):
     """Every instrument in its own file, at the same loudness and with the same limiter as the drum converter uses"""
     import listen, pyloudnorm
     from scipy.ndimage import minimum_filter1d, uniform_filter1d
     from concurrent.futures import ThreadPoolExecutor
     mix, sr = sf.read(W + "/mix.wav", dtype="float32"); S = {k: sf.read(listen.stem(W, k), dtype="float32")[0] for k in ("bass", "guitar", "piano", "other", "vocals")}
-    S["drums"] = sf.read(W + "/drums.flac", dtype="float32")[0]; m = min(map(len, [mix, *S.values()])); mix = mix[:m]
-    S = {k: v[:m] for k, v in S.items()}; S["keys"] = S.pop("piano") + S.pop("other"); S["song"] = mix - sum(S.values())
+    S["drums"] = sf.read(next(f for f in (W + "/drums.flac", W + "/drums.wav") if os.path.exists(f)), dtype="float32")[0]; m = min(map(len, [mix, *S.values()])); mix = mix[:m]
+    S = {k: v[:m] for k, v in S.items()}; S["keys"] = S.pop("piano") + S.pop("other"); S = {k: v for k, v in S.items() if k == "drums" or k in parts}; S["song"] = mix - sum(S.values())
     meter = pyloudnorm.Meter(sr); G = 1.0; peak0 = np.max([abs(mix).max(1)] + [abs(v).max(1) for v in S.values()], 0); w = int(.005 * sr) | 1
     for _ in range(4):
         curve = uniform_filter1d(minimum_filter1d(np.minimum(1, .89 / np.maximum(peak0 * G, 1e-9)), 2 * w + 1), w)
@@ -246,19 +246,26 @@ def build(W):
     return d, beats, P, vocals(W, H["words"], H["pitch"])
 GUITAR_CONF, KEYS_CONF = .4, .4
 
-if __name__ == "__main__":
-    W, artist, title = sys.argv[1:4]; d, beats, P, voc = build(W)
-    folder = os.path.join(libs.HERE, "..", "YARG Songs", g.safe(f"{artist} - {title} (full band trial)")); os.makedirs(folder, exist_ok=True)
+def make(W, artist, title, folder, source, label, built=None, audio=True, least=20):
+    """Writes the whole song. Instruments that hardly play (or aren't there) get no part, and their sound stays in the backing track"""
+    d, beats, P, voc = built or build(W); os.makedirs(folder, exist_ok=True); has = {k: len(v) >= least for k, v in P.items()}; has["vocals"] = sum(p is not None for ph in voc for _, _, p, _ in ph) >= least
     # tempo map, drums and events: exactly as the drum converter writes them, then the new parts are added
-    bars, beat = d["bars"], float(np.median(np.diff(beats))); B = beats.copy()
+    beat = float(np.median(np.diff(beats))); B = beats.copy()
     lead = 0 if B[0] < .3 * beat else max(1, round(B[0] / beat))
     if not lead: B[0] = 0
-    src = mido.MidiFile(os.path.join(libs.HERE, "..", "YARG Songs", g.safe(f"{artist} - {title} (from recording)"), "notes.mid"))
-    tk = np.arange(len(B)) * Q + lead * Q; T0, K0 = (np.r_[0, B], np.r_[0, tk]) if lead else (B, tk); tick = lambda s: int(np.interp(s, T0, K0))
-    src.tracks[-1:-1] = [five_fret("PART GUITAR", P["guitar"], lead * Q), five_fret("PART BASS", P["bass"], lead * Q), five_fret("PART KEYS", P["keys"], lead * Q), pro_keys(P["keys"], lead * Q), vocal_part(voc, tick)]
-    src.save(folder + "/notes.mid"); sec = write_audio(W, folder) if "--no-audio" not in sys.argv else sf.info(W + "/mix.wav").duration
+    src = mido.MidiFile(source + "/notes.mid")
+    tk = np.arange(len(B)) * Q + lead * Q; T0, K0 = (np.r_[0, B], np.r_[0, tk]) if lead else (B, tk); tick = lambda s: int(np.interp(s, T0, K0)); new = []
+    if has["guitar"]: new.append(five_fret("PART GUITAR", P["guitar"], lead * Q))
+    if has["bass"]: new.append(five_fret("PART BASS", P["bass"], lead * Q))
+    if has["keys"]: new += [five_fret("PART KEYS", P["keys"], lead * Q), pro_keys(P["keys"], lead * Q)]
+    if has["vocals"]: new.append(vocal_part(voc, tick))
+    src.tracks[-1:-1] = new; src.save(folder + "/notes.mid"); sec = write_audio(W, folder, [k for k in has if has[k]]) if audio else sf.info(W + "/mix.wav").duration; diff = lambda k: 3 if has[k] else -1
     with open(folder + "/song.ini", "w") as fh:
-        fh.write(f"[song]\nname = {title} (full band trial)\nartist = {artist}\ncharter = rec2yarg (transcribed from the recording)\npro_drums = True\n"
-                 "diff_drums = 3\ndiff_elite_drums = 3\ndiff_guitar = 3\ndiff_bass = 3\ndiff_keys = 3\ndiff_keys_real = 3\ndiff_vocals = 3\n"
+        fh.write(f"[song]\nname = {title} ({label})\nartist = {artist}\ncharter = rec2yarg (transcribed from the recording)\npro_drums = True\n"
+                 f"diff_drums = 3\ndiff_elite_drums = 3\ndiff_guitar = {diff('guitar')}\ndiff_bass = {diff('bass')}\ndiff_keys = {diff('keys')}\ndiff_keys_real = {diff('keys')}\ndiff_vocals = {diff('vocals')}\n"
                  f"song_length = {int(sec * 1000)}\ndelay = 0\nloading_phrase = All parts transcribed by computer from the recording.\n")
-    print({k: len(v) for k, v in P.items()}, "phrases", len(voc), "sung notes", sum(map(len, voc)))
+    print({k: len(v) for k, v in P.items()}, "phrases", len(voc), "sung notes", sum(map(len, voc)), "| left out:", [k for k in has if not has[k]] or "nothing"); return has
+
+if __name__ == "__main__":
+    W, artist, title = sys.argv[1:4]; songs = os.path.join(libs.HERE, "..", "YARG Songs"); name = lambda x: os.path.join(songs, g.safe(f"{artist} - {title} ({x})"))
+    make(W, artist, title, name("full band trial"), name("from recording"), "full band trial", audio="--no-audio" not in sys.argv)
