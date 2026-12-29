@@ -15,15 +15,20 @@ the backing track. The slow results are kept, so running it again is quick.
 2. listen.py hears the notes of guitar, bass and keys, the sung pitch, and the words.
 3. band.py puts them on the beat and writes the five-fret, pro keys and vocal parts.
 4. fingering.py works out strings and frets: shapes a hand can hold, little hand movement, low frets and open strings first.
-   It notices drop D and other lowered tunings from the lowest notes.
+   It notices drop D and other lowered tunings from the lowest notes. Where a melody runs above the chords, lead gets the
+   melody and rhythm the chords; elsewhere both play everything.
+5. techniques.py listens to how the pitch moves and how sharply notes are picked, and adds bends, slides, hammer-ons and
+   pull-offs.
 
 ## What to expect
 
 Compared with a tab of one song: 94% of the rhythm guitar's picks were found at the right time (87% of the chord notes right),
 and 80% of the bass notes (97% of those with the right note).
 
-- All guitars on a recording end up in one part, used for both lead and rhythm.
-- No bends, slides or hammer-ons. Solos and heavily distorted chords are the least reliable.
+- Bends, slides, hammer-ons and pull-offs are only written when they are clearly heard, so many are missed, above all in fast
+  solos. Compared with the tabs of five songs, 15 of 17 bends agreed. Hammer-ons and pull-offs vary: 95% agreed on one song,
+  about half on the others. Few slides are written, too few to judge how reliable they are. On bass there are only slides, because hammer-ons couldn't be told from picked notes.
+- Two guitars playing chords at the same time can't be told apart. Solos and heavily distorted chords are the least reliable.
 - Expert is what was heard; the easier Real Guitar levels are thinned out from it. Five-fret and vocals are Expert only.
 - Lead vocal only, no harmonies.
 
