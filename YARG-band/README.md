@@ -34,7 +34,7 @@ a few seconds each, without listening again.
 
 Compared with a tab of one song: 94% of the rhythm guitar's picks were found at the right time (87% of the chord notes right),
 and 80% of the bass notes (97% of those with the right note).
-The bass has been improved since: against the tabs of nine songs it agreed on 81% of the notes before and 83% now, and on
+The bass has been improved since: against the tabs of nine songs it agreed on 78% of the notes before and 83% now, and on
 American Idiot 74% and 94%. A tab can be wrong too, so 100% isn't the goal.
 
 - Bends, slides, hammer-ons and pull-offs are only written when they are clearly heard, so many are missed, above all in fast
