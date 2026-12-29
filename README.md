@@ -2,7 +2,7 @@
 
 Scripts that turn recordings (MP3s) and Guitar Pro tabs into songs for [YARG](https://github.com/YARC-Official/YARG). They're made for playing along at home with a drum kit, guitar, bass and voice, using [this version of YARG](https://github.com/dphaeker/YARG/tree/drum-latest).
 
-**No songs, recordings, tabs or AI models are included.** Use music you have the right to use, and keep the songs you make from it to yourself.
+There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, shared under CC BY 4.0. **No other songs, recordings, tabs or AI models are included.** Use music you have the right to use, and keep the songs you make from it to yourself.
 
 ## What's here
 
@@ -30,11 +30,11 @@ Made on a Mac with Apple silicon and Python 3.13. Keep the three folders next to
     done
     mkdir -p "YARG Songs"
 
-Then make a song:
+Then make the example song, or use your own MP3:
 
     cd YARG-recordings
     export SSL_CERT_FILE=$(.venv/bin/python -m certifi)
-    .venv/bin/python rec2yarg.py "song.mp3" --artist "Artist" --title "Title"
+    .venv/bin/python rec2yarg.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
 
 The first run downloads the AI models, about 1 GB for the separation alone. After that it's about 3 minutes a song. Add the "YARG Songs" folder in YARG's settings and rescan.
 
