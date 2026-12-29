@@ -117,14 +117,16 @@ def connect(out, heard, S, flux, beats, bends, bass=False):
     return how
 SURE = .7
 
-def make(W, folder, built=None, plain=False):
+def make(W, folder, built=None, plain=False, only=None):
+    """only: write just this part again and leave the others in the song as they are"""
     d, beats, P, _ = built or band.build(W); B = np.array(d["bars"]) * 12; n = len(B); where = {i: i for i in range(n)}; H = {k: pickle.load(open(f"{W}/{k}_heard.pkl", "rb")) for k in ("notes",)}["notes"]
     bars = [g.Bar(4, 4, section=f"Part {i // 8 + 1}" if i % 8 == 0 else None) for i in range(n)]; arrs = []; link = dict(source="realguitar-tab.json")
     guitar = steady(band.too_fast(band.events(H["guitar"], beats, band.GUITAR_CONF, 38, 88), beats, 12)); bends = {}; sound = lambda part: tq.load(glob.glob(f"{glob.escape(W)}/stems/*({part})*.wav")[0])
-    if not plain and len(guitar) >= 20: x = sound("guitar"); S, flux = tq.pitch_map(x, 1536); guitar, bends = find_bends(guitar, H["guitar"], S, beats); maps = dict(guitar=(tq.pitch_map(x, 1024)[0], flux))
-    if not plain and len(P["bass"]) >= 20: maps = {**(maps if bends or len(guitar) >= 20 else {}), "bass": tq.pitch_map(sound("bass"), 2048)}
+    if not plain and not only and len(guitar) >= 20: x = sound("guitar"); S, flux = tq.pitch_map(x, 1536); guitar, bends = find_bends(guitar, H["guitar"], S, beats); maps = dict(guitar=(tq.pitch_map(x, 1024)[0], flux))
+    if not plain and len(P["bass"]) >= 20: maps = {**(maps if not only and len(guitar) >= 20 else {}), "bass": tq.pitch_map(sound("bass"), 2048)}
     lead, rhythm, cut = split(guitar, B, bends); todo = [("Lead", "guitar", "guitar", lead, 6), ("Rhythm", "rhythm", "guitar", rhythm, 6), ("Bass", "bass", "bass", P["bass"], 4)]
     if not cut: todo.pop(1)
+    if only: todo = [t for t in todo if t[0] == only]
     for name, key, part, ev, size in todo:
         if len(ev) < 20: print(name, "left out: hardly anything heard"); continue
         stem = glob.glob(f"{glob.escape(W)}/stems/*({part})*.wav")[0]; how = {} if plain else connect(ev, H[part], *maps[part], beats, bends if size == 6 else {}, size == 4)
@@ -149,8 +151,11 @@ def make(W, folder, built=None, plain=False):
         if key == "guitar" and not cut: link["rhythm"] = name
         moves = [abs(a["anchor"][0] - b["anchor"][0]) for a, b in zip(full, full[1:])]
         print(f"{name}: {len(full)} picks, {sum(len(e['n']) > 1 for e in full)} chords, tuning {off}, highest fret {max(x['f'] for e in full for x in e['n'])}, hand moves {sum(m > 0 for m in moves)}, {dict(count) or 'no techniques'}, not on the record {lost}")
-    if cut: print(f"a melody above the chords in {cut} bars")
+    if cut and not only: print(f"a melody above the chords in {cut} bars")
     if not arrs: return
+    if only:
+        old = json.load(open(folder + "/realguitar-tab.json")); old["arrangements"] = [arrs[0] if a["name"] == only else a for a in old["arrangements"]]
+        json.dump(old, open(folder + "/realguitar-tab.json", "w"), separators=(",", ":")); return
     json.dump(dict(format="yarg-realguitar", version=1, source="transcribed from the recording", arrangements=arrs), open(folder + "/realguitar-tab.json", "w"), separators=(",", ":"))
     json.dump(dict(link, offset=0), open(folder + "/realguitar.json", "w"), indent=2)
 

@@ -30,24 +30,78 @@ def events(n, beats, min_conf, lowest=0, highest=127, one=False):
         out.append(Ev(pos, max(v[1] for v in s.values()), tuple(sorted(s))))
     return out
 
-def bass_events(B, n, beats):
-    """The pitch follower says which note, the plucks (and the transcriber, and changes of pitch) say when"""
-    ev = events(n, beats, .3, 23, 67, one=True); fps = B["fps"]; mode = r.choose_grids(beats, n["onset"])
-    heard = {e.pos for e in ev}; pos = np.array([b * 12 + f for b in range(len(beats) - 1) for f in r.GRIDS[mode[b]]]); T = np.interp(pos / 12, np.arange(len(beats)), beats)
-    o, midi = B["pluck"], B["midi"]; F = np.array([o[max(0, int((t - .035) * fps)):int((t + .045) * fps) + 1].max(initial=0) for t in T]); ref = np.median([F[i] for i, q in enumerate(pos) if q in heard])
-    def pitch(t0, t1):
-        a = midi[int(t0 * fps):max(int(t1 * fps), int(t0 * fps) + 4)]; a = a[~np.isnan(a)]; return float(np.median(a)) if len(a) > 3 else None
-    out = []; last = None
-    for i, q in enumerate(pos):
-        t1 = T[i + 1] if i + 1 < len(T) else T[i] + .1; p = pitch(T[i] + .03, min(t1, T[i] + .16) + .01)
-        if p is None: last = None; continue
-        after = pitch(t1 + .02, t1 + .12); steady = after is not None and abs(after - p) < .6
-        hit = q in heard or F[i] > PLUCK * ref or (last is not None and abs(p - last) > .7 and steady) or (last is None and steady)
-        if hit: out.append([int(q), int(q), int(round(p))])
-        last = p
-        if out: out[-1][1] = int(np.interp(t1, beats, np.arange(len(beats))) * 12)
-    return [Ev(a, b, (p,)) for a, b, p in out]
-PLUCK = .3
+def bass_events(B, n, beats, bars, guitar):
+    """The transcriber and the plucks say when, the transcriber and the pitch follower which note. Then the clear slips are repaired
+    with what the guitar plays and what the same bars elsewhere in the song say. B: listen.bassline, n and guitar: heard notes"""
+    fps, pluck, m = B["fps"], B["pluck"], B["midi"]; z = np.exp(2j * np.pi * m[~np.isnan(m)]); idx = np.arange(len(beats))
+    midi = m - (np.angle(z.mean()) / 2 / np.pi if len(z) and abs(z.mean()) > .3 else 0)          # the band may be tuned a little high or low
+    keep = (n["pitch"] >= 23) & (n["pitch"] <= 67) & (n["onset"] > beats[0] - .05) & (n["onset"] < beats[-2])
+    on, off, p, c = (n[k][keep] for k in ("onset", "offset", "pitch", "conf"))
+    if not (c >= .3).any(): return []
+    late = r.lateness(beats, on[c >= .3]); on, off = on - late, off - late; mode = r.choose_grids(beats, on[c >= .3])
+    pos = np.array([b * 12 + f for b in range(len(beats) - 1) for f in r.GRIDS[mode[b]]]); T = np.interp(pos / 12, idx, beats); at = {int(q): i for i, q in enumerate(pos)}
+    sec = lambda q: float(np.interp(q / 12, idx, beats))
+    def slot(t): j = np.clip(np.searchsorted(T, t), 1, len(T) - 1); return np.where(t - T[j - 1] < T[j] - t, j - 1, j)
+    def follow(t0, t1):
+        a = midi[int(t0 * fps):max(int(t1 * fps), int(t0 * fps) + 4)]; a = a[~np.isnan(a)]; return int(round(float(np.median(a)))) if len(a) > 3 else None
+    heard = collections.defaultdict(dict)
+    for j, q, x, e in zip(slot(on), p, c, off):
+        if int(q) not in heard[j] or heard[j][int(q)][0] < x: heard[j][int(q)] = (float(x), float(e))
+    peaks = np.flatnonzero((pluck[1:-1] >= pluck[:-2]) & (pluck[1:-1] > pluck[2:])) + 1; F = np.zeros(len(T))      # how hard each grid place is plucked
+    for j, t, v in zip(slot(peaks / fps), peaks / fps, pluck[peaks]):
+        if abs(t - T[j]) <= .065: F[j] = max(F[j], v)
+    F /= np.median([F[j] for j in heard if max(v[0] for v in heard[j].values()) >= .6] or [1]) or 1
+    out = []                                                      # [place, end, note, how sure]
+    for i, t in enumerate(T):
+        after = T[i + 1] if i + 1 < len(T) else t + .1; here = heard.get(i, {}); top = max([v[0] for v in here.values()], default=0); f = follow(t + .03, t + .14)
+        if top >= .4 or (top >= .2 and F[i] > .3):                # the lowest note unless it is much weaker, or the one the pitch follower hears
+            q = min(a for a, v in here.items() if v[0] >= .6 * top); q = f if f in here and here[f][0] >= .35 * top else q; e = here[q][1]
+        elif F[i] > .35 and i and F[i] >= max(F[i - 1], F[i + 1] if i + 1 < len(T) else 0):      # only a pluck was heard
+            q = f if f is not None else out[-1][2] if out and t - sec(out[-1][0]) < .7 else None; e = after
+        else: continue
+        if q is not None: out.append([int(pos[i]), max(int(pos[i]) + 1, int(np.interp(e, beats, idx) * 12)), q, top])
+    return [Ev(a, b, (q,)) for a, b, q, _ in same_bars(one_hole(open_strings(out, guitar, sec), F, at), bars, lambda q: q in at and F[at[q]] > .3)]
+
+def open_strings(out, guitar, sec):
+    """An open string touched while the hand moves isn't the note that is meant: a short one that clashes with the guitar becomes the note before it"""
+    k = guitar["conf"] >= .4; G = np.bincount(guitar["pitch"][k].astype(int) % 12, ((guitar["offset"] - guitar["onset"]) * guitar["conf"])[k], 12); long = np.zeros(12)
+    for x, y in zip(out, out[1:]): long[x[2] % 12] += min(sec(y[0]), sec(x[1])) - sec(x[0])
+    clash = lambda q: 5 * G[q % 12] < max(G[(q + 1) % 12], G[(q - 1) % 12]) and long[q % 12] < .12 * long.sum()
+    for x, y, z in zip(out, out[1:], out[2:]):
+        if y[2] in (28, 33, 38, 43, 40, 45, 50) and y[2] != x[2] and clash(y[2]) and sec(z[0]) - sec(y[0]) < .3 and sec(y[0]) - sec(x[0]) < .6: y[2] = x[2]; y[3] = min(y[3], .5)
+    return out
+
+def one_hole(out, F, at):
+    """One missing note in a steady run on the same note, where something was plucked"""
+    new = []
+    for i, x in enumerate(out):
+        new.append(x)
+        if i + 3 > len(out): continue
+        y, z = out[i + 1], out[i + 2]; step = z[0] - y[0]; q = x[0] + step
+        before = i > 0 and out[i - 1][2] == x[2] and x[0] - out[i - 1][0] == step; after = i + 3 < len(out) and out[i + 3][2] == z[2] and out[i + 3][0] - z[0] == step
+        if x[2] == y[2] == z[2] and step <= 6 and (before or after) and y[0] - x[0] == 2 * step and q in at and F[at[q]] > .25: new.append([q, y[0] - 1, x[2], .3]); x[1] = min(x[1], q)
+    return new
+
+def same_bars(out, bars, struck):
+    """Where a bar was heard unsurely, use what most of the bars like it say. New notes only where something was plucked"""
+    B = np.array(bars) * 12; rows = [{} for _ in B]
+    for x in out:
+        i = int(np.searchsorted(B, x[0], side="right")) - 1
+        if i >= 0: rows[i][x[0] - int(B[i])] = x
+    keys = [{(q, x[2]) for q, x in w.items()} for w in rows]; keep = [x for x in out if x[0] < B[0]]
+    for i, w in enumerate(rows):
+        a = keys[i]; w = dict(w); like = [k for j, k in enumerate(keys) if j != i and k and len(a & k) >= .6 * max(len(a), len(k))] if len(a) >= 3 else []
+        if len(like) >= 4:
+            C = collections.Counter(x for k in like for x in k); there = collections.Counter(q for k in like for q, _ in k)
+            for q in sorted(set(w) | set(there)):
+                votes, note_ = max(((v, p) for (z, p), v in C.items() if z == q), default=(0, 0)); have = w.get(q); place = int(B[i]) + q
+                if have is not None and have[3] >= .8: continue
+                if votes >= .6 * len(like):
+                    if have is not None: have[2] = note_
+                    elif struck(place): w[q] = [place, place + 2, note_, .3]
+                elif have is not None and there[q] <= .4 * len(like): del w[q]
+        keep += [w[q] for q in sorted(w)]
+    return sorted(keep)
 
 def kind(pitches):
     """1, 2 or 3 frets: single note (or octaves), power chord or two notes, full chord"""
@@ -314,7 +368,7 @@ def write_audio(W, folder, parts=("bass", "guitar", "keys", "vocals")):
 def build(W):
     d = pickle.load(open(W + "/notes.pkl", "rb")); beats = np.array(d["beats"]); H = {k: pickle.load(open(f"{W}/{k}_heard.pkl", "rb")) for k in ("notes", "pitch", "words", "bassline")}
     N = H["notes"]; keys = {k: np.concatenate([N["piano"][k], N["other"][k]]) for k in N["other"]}
-    P = dict(bass=bass_events(H["bassline"], N["bass"], beats), guitar=settle(events(N["guitar"], beats, GUITAR_CONF, 38, 88)), keys=settle(events(keys, beats, KEYS_CONF, 36, 96)))
+    P = dict(bass=bass_events(H["bassline"], N["bass"], beats, d["bars"], N["guitar"]), guitar=settle(events(N["guitar"], beats, GUITAR_CONF, 38, 88)), keys=settle(events(keys, beats, KEYS_CONF, 36, 96)))
     P = {k: too_fast(v, beats, {"bass": 9, "guitar": 10, "keys": 9}[k]) for k, v in P.items()}
     return d, beats, P, vocals(W, H["words"], H["pitch"])
 GUITAR_CONF, KEYS_CONF = .4, .4
@@ -331,6 +385,19 @@ def renew_vocals(W, folder):
     h = lambda k: pickle.load(open(f"{W}/{k}_heard.pkl", "rb")); m = mido.MidiFile(folder + "/notes.mid"); at = [i for i, t in enumerate(m.tracks) if t.name == "PART VOCALS"]
     if not at: return 0
     voc = vocals(W, h("words"), h("pitch")); m.tracks[at[0]] = vocal_part(voc, ticks(pickle.load(open(W + "/notes.pkl", "rb"))["beats"])[1]); m.save(folder + "/notes.mid"); return sum(map(len, voc))
+
+def renew_bass(W, folder):
+    """Writes only the bass of a finished song again, five fret and real, from what listen.py heard and the song's bass track"""
+    import fingering
+    m = mido.MidiFile(folder + "/notes.mid"); at = [i for i, t in enumerate(m.tracks) if t.name == "PART BASS"]
+    if not at: return 0
+    built = build(W); m.tracks[at[0]] = five_fret("PART BASS", built[2]["bass"], ticks(built[1])[0] * Q); wav = W + "/stems/x_(bass)_.wav"; had = os.path.isdir(W + "/stems"); os.makedirs(W + "/stems", exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", folder + "/bass.opus", "-ar", "44100", wav], check=True)
+    try: fingering.make(W, folder, built, only="Bass")
+    finally:
+        os.remove(wav)
+        if not had: os.rmdir(W + "/stems")
+    m.save(folder + "/notes.mid"); return len(built[2]["bass"])
 
 def make(W, artist, title, folder, source, label, built=None, audio=True, least=20):
     """Writes the whole song. Instruments that hardly play (or aren't there) get no part, and their sound stays in the backing track"""

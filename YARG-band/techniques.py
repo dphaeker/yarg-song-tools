@@ -42,7 +42,9 @@ def glides(S, on, off, p, up=3.3, down=3.3, least=.7):
     A glide passes through the pitches between; a new note jumps over them."""
     a, b = int(on * FPS), int(off * FPS); b = min(b, a + 90)
     if b - a < 9: return None
-    q, _ = ridge(S, a + 2, b, p, reach=max(up, down)); n = len(q); best = None
+    q, _ = ridge(S, a + 2, b, p, reach=max(up, down)); best = None
+    if q is None: return None                                   # the recording ends here
+    n = len(q)
     for i in range(0, min(n - 6, 45)):                          # held here, for at least 3 frames ...
         s = np.median(q[i:i + 3])
         if np.ptp(q[i:i + 3]) > .45: continue

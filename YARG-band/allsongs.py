@@ -1,8 +1,9 @@
 """Full band versions of every "(from recording)" song that doesn't have one yet. Safe to stop and start again.
     allsongs.py "YARG Songs" MP3-FOLDER [--limit N] [--only TEXT] [--first TEXT,TEXT] [--part 0/2]      makes and adds the songs, about 5 minutes each
-    allsongs.py "YARG Songs" MP3-FOLDER --finish                                only adds songs that were made but not added, with the vocals written again
+    allsongs.py "YARG Songs" MP3-FOLDER --renew                                 writes the vocals and bass of the added songs again, after a change here
+    allsongs.py "YARG Songs" MP3-FOLDER --finish                                only adds songs that were made but not added, with the vocals and bass written again
 Uses the MP3 if it lines up with the song's drums, otherwise the song's own audio. The existing songs aren't changed.
-What was heard is kept in work/, so the vocals can be written again in seconds after a change."""
+What was heard is kept in work/, so the vocals and bass can be written again in seconds after a change."""
 import libs, sys, os, glob, argparse, subprocess, time, shutil, configparser, traceback, contextlib
 import numpy as np, soundfile as sf
 import rec2yarg as r, gp2yarg as g, band, fingering
@@ -51,25 +52,36 @@ def listen(song, artist, title, mp3, out):
 
 def finish(song, artist, title, mp3, out):
     W = os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title))); new = W + "/" + os.path.basename(out)
-    band.renew_vocals(W, new)
+    band.renew_vocals(W, new); band.renew_bass(W, new)
     check = subprocess.run([sys.executable, libs.HERE + "/check.py", new, W], capture_output=True, text=True).stdout.strip().split("\n")[-1]
     if not check.startswith("OK"): raise ValueError("check: " + check)
     if os.path.exists(out): raise ValueError("the song is there already")
     subprocess.run(["cp", "-cR", new, out], check=True); say(f"ADDED {os.path.basename(out)}")
 
+def renew(name, artist, title, out):
+    """The vocals and bass of a song that was added before, written again after a change here"""
+    W = os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title))); new = W + "/" + os.path.basename(out); band.renew_vocals(W, new); n = band.renew_bass(W, new)
+    check = subprocess.run([sys.executable, libs.HERE + "/check.py", new, W], capture_output=True, text=True).stdout.strip().split("\n")[-1]
+    if not check.startswith("OK"): raise ValueError("check: " + check)
+    for f in ("notes.mid", "realguitar-tab.json"):
+        if os.path.exists(new + "/" + f): shutil.copyfile(new + "/" + f, out + "/" + f)
+    say(f"RENEWED {os.path.basename(out)}, {n} bass notes")
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("songs"); ap.add_argument("mp3s"); ap.add_argument("--limit", type=int, default=999); ap.add_argument("--only", default=""); ap.add_argument("--first", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--finish", action="store_true"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("songs"); ap.add_argument("mp3s"); ap.add_argument("--limit", type=int, default=999); ap.add_argument("--only", default=""); ap.add_argument("--first", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--finish", action="store_true"); ap.add_argument("--renew", action="store_true"); a = ap.parse_args()
     mp3s = {os.path.basename(r.workdir(*os.path.basename(f)[:-4].split(" - ", 1))): f for f in glob.glob(glob.escape(os.path.expanduser(a.mp3s)) + "/* - *.mp3")}; n = 0
     k, parts = map(int, a.part.split("/"))
     for song in sorted(glob.glob(glob.escape(a.songs) + "/*(from recording)"), key=lambda x: (not any(f and f in x for f in a.first.split(",")), x))[k::parts]:
         out = song[:-len("(from recording)")] + "(full band)"
-        if glob.glob(glob.escape(song[:-len("(from recording)")]) + "(full band*)") or a.only not in song: continue
+        made = os.path.exists(out)
+        if a.renew != made or a.only not in song: continue
+        if not a.renew and glob.glob(glob.escape(song[:-len("(from recording)")]) + "(full band*)"): continue
         ini = configparser.ConfigParser(interpolation=None, strict=False); ini.read(song + "/song.ini", encoding="utf-8-sig"); s = ini[ini.sections()[0]]
         artist, title = s["artist"], s["name"].replace(" (from recording)", "")
         if shutil.disk_usage(a.songs).free < 25e9: say("STOPPED: less than 25 GB of disk left"); break
         if n >= a.limit: break
-        if os.path.exists(os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title)), "ready")) != a.finish: continue
+        if os.path.exists(os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title)), "ready")) != (a.finish or a.renew): continue
         n += 1
-        try: (finish if a.finish else listen)(song, artist, title, mp3s.get(os.path.basename(r.workdir(artist, title))), out)
+        try: renew(song, artist, title, out) if a.renew else (finish if a.finish else listen)(song, artist, title, mp3s.get(os.path.basename(r.workdir(artist, title))), out)
         except Exception as e: say(f"FAILED {os.path.basename(song)}: {e!r}"[:900]); traceback.print_exc()
     say(f"finished this run, {n} songs")

@@ -27,10 +27,15 @@ the backing track. The slow results are kept, so running it again is quick.
 This makes a "(full band)" version of every "(from recording)" song in YARG Songs that doesn't have one, two at a time in the
 background. Existing songs aren't changed. It can be stopped and started again, and work/allsongs.log shows how far it is.
 
+After changing how vocals or bass are written, `allsongs.py "../YARG Songs" MP3-FOLDER --renew` writes both again in the added songs,
+a few seconds each, without listening again.
+
 ## What to expect
 
 Compared with a tab of one song: 94% of the rhythm guitar's picks were found at the right time (87% of the chord notes right),
 and 80% of the bass notes (97% of those with the right note).
+The bass has been improved since: against the tabs of nine songs it agreed on 81% of the notes before and 83% now, and on
+American Idiot 74% and 94%. A tab can be wrong too, so 100% isn't the goal.
 
 - Bends, slides, hammer-ons and pull-offs are only written when they are clearly heard, so many are missed, above all in fast
   solos. Compared with the tabs of five songs, 15 of 17 bends agreed. Hammer-ons and pull-offs vary: 95% agreed on one song,
