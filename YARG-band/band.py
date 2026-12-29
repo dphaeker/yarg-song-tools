@@ -1,6 +1,6 @@
 """Turn what listen.py heard into YARG parts for guitar, bass, keys, pro keys and vocals, next to the drum part that the
 drum converter already made.   band.py WORKFOLDER ARTIST TITLE     The song is written as "(full band trial)"."""
-import libs, sys, os, re, pickle, subprocess, collections, numpy as np, soundfile as sf, scipy.signal as ss, mido
+import libs, sys, os, re, glob, pickle, subprocess, collections, numpy as np, soundfile as sf, scipy.signal as ss, mido
 import rec2yarg as r, gp2yarg as g
 Q = g.PPQ
 Ev = collections.namedtuple("Ev", "pos end pitches")          # pos/end in twelfths of a beat, pitches low to high
@@ -126,26 +126,91 @@ def syllables(word):
     except NameError: _d = pyphen.Pyphen(lang="en_US")
     w = re.sub(r"[^\w'’-]", "", word); return _d.inserted(w, "\0").split("\0") if w else []
 
-def plateaus(midi, least=8):
+def plateaus(midi, least=12, cost=9.0):
     """Split a sung stretch (semitones every 10 ms) into steady notes. A new note costs something, so vibrato and slides don't make one"""
     n = len(midi); step = 2; x = midi[::step]; m = len(x); L = max(1, least // step)
-    if m < 2 * L: return [(0, n, float(np.median(midi)))]
+    if m < 2 * L: return [(0, n, float(np.round(np.median(midi))))]
     P = np.arange(np.floor(x.min()) - 1, np.ceil(x.max()) + 2); C = np.vstack([np.zeros(len(P)), np.cumsum(np.minimum(abs(x[:, None] - P), 2.0), 0)])
     best = np.full(m + 1, 1e9); best[0] = 0; back = [None] * (m + 1)
     for j in range(L, m + 1):
         for i in [0] + list(range(L, j - L + 1)):
-            seg = C[j] - C[i]; k = int(seg.argmin()); c = best[i] + seg[k] + 4.0
+            seg = C[j] - C[i]; k = int(seg.argmin()); c = best[i] + seg[k] + cost
             if c < best[j]: best[j] = c; back[j] = (i, P[k])
     out, j = [], m
     while j: i, p = back[j]; out.append((i * step, min(n, j * step) if j < m else n, float(p))); j = i
     return out[::-1]
 
+def settled(y, p, near=.8, hold=4):
+    """Where a stretch first stays close to its note, and where it last does: what's before is a scoop, what's after a drop-off"""
+    ok = abs(y - p) <= near; k = np.where(np.convolve(ok, np.ones(hold), "valid") >= hold)[0] if len(y) >= hold else []
+    return (int(k[0]), int(k[-1]) + hold) if len(k) else (0, len(y))
+
+SCOOP, FALL, SECOND = 16, 25, 18                                                 # hundredths of a second
+def sung_notes(y, syl):
+    """One word's pitch line -> the notes a singer would name: [(start, end, pitch, is a slide)], at most two for a syllable.
+    Reaching up to a note, dropping off at the end, and quick turns belong to the note next to them."""
+    N = [list(x) for x in plateaus(y)]; i = 0
+    while i < len(N):                                                             # neighbors that are nearly the same note
+        if i and abs(N[i][2] - N[i - 1][2]) < 1: N[i - 1][1] = N[i][1]; N.pop(i)
+        else: i += 1
+    while len(N) > syl:
+        d = [e - s for s, e, _ in N]; most = 2 * syl
+        if d[0] <= SCOOP and d[0] < d[1]: N.pop(0); continue                      # the scoop is left out: the note starts when it's reached
+        if d[-1] <= FALL and N[-1][2] < N[-2][2] and d[-1] < 1.5 * d[-2]: N.pop(); continue
+        k = min(range(len(N)), key=lambda k: d[k])
+        if d[k] >= SECOND and len(N) <= most: break
+        side = [q for q in (k - 1, k + 1) if 0 <= q < len(N)]; q = min(side, key=lambda q: (abs(N[q][2] - N[k][2]), -d[q]))
+        N[q][0], N[q][1] = min(N[q][0], N[k][0]), max(N[q][1], N[k][1]); N.pop(k)
+    out = []
+    for k, (s, e, p) in enumerate(N):
+        a, b = settled(y[s:e], p); a = a if k == 0 else 0; b = b if k == len(N) - 1 else e - s
+        if b - a < 6: a, b = 0, e - s
+        out.append((s + min(a, SCOOP + 4), s + b, p))
+    return out
+
+def same_octave(rows):
+    """The pitch tracker sometimes jumps an octave for a moment. A singer rarely does, so move those notes next to the melody around them"""
+    p = np.array([np.nan if z[2] is None else z[2] for z in rows]); w = np.array([z[1] - z[0] for z in rows], float); t = np.array([z[0] for z in rows]); out = []
+    for i, z in enumerate(rows):
+        if z[2] is not None:
+            near = (abs(t - t[i]) < 400) & ~np.isnan(p); near[i] = False
+            if near.sum() >= 3:
+                o = np.argsort(p[near]); c = np.cumsum(w[near][o]); mid = p[near][o][np.searchsorted(c, c[-1] / 2)]
+                move = min((-12, 0, 12), key=lambda m: abs(z[2] + m - mid) + (3 if m else 0))
+                z = (z[0], z[1], z[2] + move, *z[3:])
+        out.append(z)
+    return out
+
+SCALE, FLAT, OUTSIDE = (0, 2, 4, 5, 7, 9, 11), .15, .6
+def in_tune(rows, midi):
+    """Names each note by the pitch it was mostly sung at. Singers are a little flat more often than sharp, and rarely leave the key,
+    so a pitch between two notes goes to the one in the key."""
+    at = [np.nan if z[2] is None else float(np.nanmedian(midi[z[0]:z[1]])) if np.isfinite(midi[z[0]:z[1]]).any() else z[2] for z in rows]
+    at = np.array([a if z[2] is None or abs(a - z[2]) < 1.5 else z[2] for a, z in zip(at, rows)]); ok = ~np.isnan(at)
+    if ok.sum() < 20: return rows
+    w = np.array([min(60, z[1] - z[0]) for z in rows], float); turn = np.angle((w[ok] * np.exp(2j * np.pi * at[ok])).sum()) / 2 / np.pi     # the whole recording may be a bit sharp or flat
+    if abs(turn) > .35: turn = 0
+    pc = np.bincount(np.round(at[ok] - turn).astype(int) % 12, w[ok], 12); key = max(range(12), key=lambda k: sum(pc[(k + i) % 12] for i in SCALE)); inside = {(key + i) % 12 for i in SCALE}
+    name = lambda a: min(range(int(a) - 1, int(a) + 3), key=lambda c: abs(a - turn + FLAT - c) + (OUTSIDE if c % 12 not in inside else 0))
+    return [z if z[2] is None else (z[0], z[1], float(name(a)), *z[3:]) for z, a in zip(rows, at)]
+
+def singable(rows, short=12):
+    """Very short notes are held as long as there's room, and don't leave the melody: nobody can aim for a leap that quick"""
+    out = []
+    for i, z in enumerate(rows):
+        near = [q for q in rows[max(0, i - 1):i] + rows[i + 1:i + 2] if q[2] is not None and max(q[0] - z[1], z[0] - q[1]) < 40]
+        s, e, p = z[:3]
+        if p is not None and e - s <= short:
+            if near and min(abs(q[2] - p) for q in near) >= 3: p = min((q[2] for q in near), key=lambda q: abs(q - p))
+            e = max(e, min(s + short, rows[i + 1][0] - 2 if i + 1 < len(rows) else 1e9))
+        out.append((s, e, p, *z[3:]))
+    return out
+
 def vocals(W, words, f0):
     """-> phrases [(start s, end s, [(start, end, pitch, text)])]"""
-    import listen
-    x, sr = sf.read(listen.stem(W, "vocals"), dtype="float32"); x = x.mean(1); h = sr // 100; n = min(len(x) // h, len(f0))
+    x, sr = sf.read((glob.glob(glob.escape(W) + "/stems/*(vocals)*") + glob.glob(glob.escape(W) + "/*/vocals.opus"))[0], dtype="float32"); x = x.mean(1); h = sr // 100; n = min(len(x) // h, len(f0))
     db = 20 * np.log10(np.sqrt((x[:n * h].reshape(n, h) ** 2).mean(1)) + 1e-6); db = ss.medfilt(db, 5); loud = np.percentile(db, 90)
-    f = f0[:n]; sung = (f > 60) & (db > loud - 28); midi = np.where(sung, 69 + 12 * np.log2(np.maximum(f, 1) / 440), np.nan)
+    f = f0[:n]; sung = (f > 60) & (db > loud - 24); midi = np.where(sung, 69 + 12 * np.log2(np.maximum(f, 1) / 440), np.nan)
     rows = []
     for i, (w, a, b, p) in enumerate(words):
         syl = syllables(w)
@@ -157,13 +222,17 @@ def vocals(W, words, f0):
         if len(idx) < 5:                                                           # spoken or shouted: no pitch
             if i1 - i0 >= 8 and db[i0:i1].max() > loud - 20: rows.append((i0, i1, None, syl[0] if len(syl) == 1 else "".join(syl), i))
             continue
-        runs = [q for q in np.split(idx, np.where(np.diff(idx) > 6)[0] + 1) if len(q) >= 5] or [idx]; notes = []
-        for q in runs:
-            y = np.interp(np.arange(q[0], q[-1] + 1), q, midi[q]); y = ss.medfilt(y, 5) if len(y) > 5 else y
-            notes += [(q[0] + s, q[0] + e, p) for s, e, p in plateaus(y)]
+        runs = [q for q in np.split(idx, np.where(np.diff(idx) > 6)[0] + 1) if len(q) >= 8] or [idx]
+        # A short sound and then a gap is the end of the word before, which Whisper cut off too late
+        while len(runs) > len(syl) and len(runs[0]) < 20 and len(runs[0]) < len(runs[1]): runs.pop(0)
+        left, notes = len(syl), []
+        for r_i, q in enumerate(runs):
+            y = np.interp(np.arange(q[0], q[-1] + 1), q, midi[q]); y = ss.medfilt(y, 7) if len(y) > 7 else y
+            later = sum(map(len, runs[r_i + 1:])); here = max(1, round(left * len(q) / (len(q) + later))) if later else max(1, left); left = max(0, left - here)
+            notes += [(q[0] + s, q[0] + e, p) for s, e, p in sung_notes(y, here)]
         while len(notes) < len(syl):                                                # more syllables than notes: split the longest
             k = max(range(len(notes)), key=lambda k: notes[k][1] - notes[k][0]); s, e, p = notes[k]
-            if e - s < 10: syl = syl[:len(notes) - 1] + ["".join(syl[len(notes) - 1:])]; break
+            if e - s < 16: syl = syl[:len(notes) - 1] + ["".join(syl[len(notes) - 1:])]; break
             notes[k:k + 1] = [(s, (s + e) // 2, p), ((s + e) // 2, e, p)]
         # the syllables go to the longest gaps or first notes; other notes are slides of the syllable before
         starts = {0} | set(sorted(range(1, len(notes)), key=lambda k: -(notes[k][0] - notes[k - 1][1]) * 100 - (notes[k][1] - notes[k][0]))[:len(syl) - 1]); s_i = 0
@@ -171,7 +240,7 @@ def vocals(W, words, f0):
             if k in starts: text = syl[s_i] + ("-" if s_i < len(syl) - 1 else ""); s_i += 1
             else: text = "+"
             rows.append((s, e, p, text, i))
-    rows.sort(key=lambda z: z[0]); phrases = []
+    rows.sort(key=lambda z: z[0]); rows = singable(same_octave(in_tune(rows, midi))); phrases = []
     for z in rows:
         new_word = z[3] != "+" and (not phrases or phrases[-1][-1][4] != z[4])
         gap = z[0] - phrases[-1][-1][1] if phrases else 1e9; long = z[0] - phrases[-1][0][0] if phrases else 0
@@ -209,7 +278,11 @@ def pro_keys(ev, lead):
     return part("PART REAL_KEYS_X", out)
 
 def vocal_part(phrases, tick):
-    out = []; last = 0
+    out = []; last = 0; joined = []
+    for ph in phrases:                                                            # one that starts right after another belongs to it
+        if joined and tick(ph[0][0]) - tick(joined[-1][0][0]) < Q: joined[-1] = joined[-1] + ph
+        else: joined.append(ph)
+    phrases = joined
     for i, ph in enumerate(phrases):
         a = max(last, tick(ph[0][0]) - Q // 4); nxt = tick(phrases[i + 1][0][0]) - Q // 4 if i + 1 < len(phrases) else 1e9; b = int(min(tick(ph[-1][1]) + Q // 4, nxt))
         note(out, a, b - a, 105); last = b; busy = a
@@ -246,20 +319,29 @@ def build(W):
     return d, beats, P, vocals(W, H["words"], H["pitch"])
 GUITAR_CONF, KEYS_CONF = .4, .4
 
+def ticks(beats):
+    """-> beats before the first one, and a function from seconds to MIDI ticks"""
+    beat = float(np.median(np.diff(beats))); B = np.array(beats, float)
+    lead = 0 if B[0] < .3 * beat else max(1, round(B[0] / beat))
+    if not lead: B[0] = 0
+    tk = np.arange(len(B)) * Q + lead * Q; T0, K0 = (np.r_[0, B], np.r_[0, tk]) if lead else (B, tk); return lead, lambda s: int(np.interp(s, T0, K0))
+
+def renew_vocals(W, folder):
+    """Writes only the vocals of a finished song again, which needs nothing but what listen.py heard"""
+    h = lambda k: pickle.load(open(f"{W}/{k}_heard.pkl", "rb")); m = mido.MidiFile(folder + "/notes.mid"); at = [i for i, t in enumerate(m.tracks) if t.name == "PART VOCALS"]
+    if not at: return 0
+    voc = vocals(W, h("words"), h("pitch")); m.tracks[at[0]] = vocal_part(voc, ticks(pickle.load(open(W + "/notes.pkl", "rb"))["beats"])[1]); m.save(folder + "/notes.mid"); return sum(map(len, voc))
+
 def make(W, artist, title, folder, source, label, built=None, audio=True, least=20):
     """Writes the whole song. Instruments that hardly play (or aren't there) get no part, and their sound stays in the backing track"""
     d, beats, P, voc = built or build(W); os.makedirs(folder, exist_ok=True); has = {k: len(v) >= least for k, v in P.items()}; has["vocals"] = sum(p is not None for ph in voc for _, _, p, _ in ph) >= least
     # tempo map, drums and events: exactly as the drum converter writes them, then the new parts are added
-    beat = float(np.median(np.diff(beats))); B = beats.copy()
-    lead = 0 if B[0] < .3 * beat else max(1, round(B[0] / beat))
-    if not lead: B[0] = 0
-    src = mido.MidiFile(source + "/notes.mid")
-    tk = np.arange(len(B)) * Q + lead * Q; T0, K0 = (np.r_[0, B], np.r_[0, tk]) if lead else (B, tk); tick = lambda s: int(np.interp(s, T0, K0)); new = []
+    lead, tick = ticks(beats); src = mido.MidiFile(source + "/notes.mid"); new = []
     if has["guitar"]: new.append(five_fret("PART GUITAR", P["guitar"], lead * Q))
     if has["bass"]: new.append(five_fret("PART BASS", P["bass"], lead * Q))
     if has["keys"]: new += [five_fret("PART KEYS", P["keys"], lead * Q), pro_keys(P["keys"], lead * Q)]
     if has["vocals"]: new.append(vocal_part(voc, tick))
-    src.tracks[-1:-1] = new; src.save(folder + "/notes.mid"); sec = write_audio(W, folder, [k for k in has if has[k]]) if audio else sf.info(W + "/mix.wav").duration; diff = lambda k: 3 if has[k] else -1
+    src.tracks[-1:-1] = new; src.save(folder + "/notes.mid"); sec = write_audio(W, folder, [k for k in has if has[k]]) if audio else sf.info(W + "/drums.flac").duration; diff = lambda k: 3 if has[k] else -1
     with open(folder + "/song.ini", "w") as fh:
         fh.write(f"[song]\nname = {title} ({label})\nartist = {artist}\ncharter = rec2yarg (transcribed from the recording)\npro_drums = True\n"
                  f"diff_drums = 3\ndiff_elite_drums = 3\ndiff_guitar = {diff('guitar')}\ndiff_bass = {diff('bass')}\ndiff_keys = {diff('keys')}\ndiff_keys_real = {diff('keys')}\ndiff_vocals = {diff('vocals')}\n"

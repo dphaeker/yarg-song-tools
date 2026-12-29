@@ -20,6 +20,13 @@ the backing track. The slow results are kept, so running it again is quick.
 5. techniques.py listens to how the pitch moves and how sharply notes are picked, and adds bends, slides, hammer-ons and
    pull-offs.
 
+## Many songs at once
+
+    ./run-all.sh MP3-FOLDER
+
+This makes a "(full band)" version of every "(from recording)" song in YARG Songs that doesn't have one, two at a time in the
+background. Existing songs aren't changed. It can be stopped and started again, and work/allsongs.log shows how far it is.
+
 ## What to expect
 
 Compared with a tab of one song: 94% of the rhythm guitar's picks were found at the right time (87% of the chord notes right),
