@@ -71,13 +71,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("songs"); ap.add_argument("mp3s"); ap.add_argument("--limit", type=int, default=999); ap.add_argument("--only", default=""); ap.add_argument("--first", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--finish", action="store_true"); ap.add_argument("--renew", action="store_true"); a = ap.parse_args()
     mp3s = {os.path.basename(r.workdir(*os.path.basename(f)[:-4].split(" - ", 1))): f for f in glob.glob(glob.escape(os.path.expanduser(a.mp3s)) + "/* - *.mp3")}; n = 0
     k, parts = map(int, a.part.split("/"))
-    for song in sorted(glob.glob(glob.escape(a.songs) + "/*(from recording)"), key=lambda x: (not any(f and f in x for f in a.first.split(",")), x))[k::parts]:
-        out = song[:-len("(from recording)")] + "(full band)"
-        made = os.path.exists(out)
-        if a.renew != made or a.only not in song: continue
+    kind = "(full band)" if a.renew else "(from recording)"
+    for song in sorted(glob.glob(glob.escape(a.songs) + "/*" + kind), key=lambda x: (not any(f and f in x for f in a.first.split(",")), x))[k::parts]:
+        out = song[:-len(kind)] + "(full band)"
+        if a.only not in song: continue
         if not a.renew and glob.glob(glob.escape(song[:-len("(from recording)")]) + "(full band*)"): continue
         ini = configparser.ConfigParser(interpolation=None, strict=False); ini.read(song + "/song.ini", encoding="utf-8-sig"); s = ini[ini.sections()[0]]
-        artist, title = s["artist"], s["name"].replace(" (from recording)", "")
+        artist, title = s["artist"], s["name"].replace(" " + kind, "")
         if shutil.disk_usage(a.songs).free < 25e9: say("STOPPED: less than 25 GB of disk left"); break
         if n >= a.limit: break
         if os.path.exists(os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title)), "ready")) != (a.finish or a.renew): continue
