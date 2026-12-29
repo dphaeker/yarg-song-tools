@@ -1,0 +1,31 @@
+# rec2yarg: a recording -> a YARG song
+
+    cd YARG-recordings
+    export SSL_CERT_FILE=$(.venv/bin/python -m certifi)
+    .venv/bin/python rec2yarg.py "My Old School.mp3" --artist "Steely Dan" --title "My Old School"
+
+Runs entirely on this Mac, about 3 minutes a song. The song lands in "YARG Songs" with the band (song.opus) and
+the original drums (drums.opus) apart; turn "Drums" down in YARG's volume settings to play without the original drummer.
+
+Python libraries: audio-separator (models BS-Roformer-SW and MDX23C DrumSep), ADTOF-pytorch, dettato, Beat This!
+Some models are non-commercial or have no stated licence: fine for practising, not for selling charts.
+
+Known limits: 4/4 or 3/4 only, soft off-beat hi-hats are filled in by rule (only where something rings), open hi-hat and ride get mixed up,
+fills are approximate, nothing faster than sixteenths (or six to a beat). Each beat is written straight, as triplets
+(shuffle) or as six (swung sixteenths), whichever fits the hits. A very light shuffle is written straight.
+A song is counted at one speed throughout; when the beat tracker switches to half or double, the faster count wins.
+
+A whole folder of "Artist - Title.mp3": run prepare.py FOLDER 0/2 and 1/2 side by side (slow part, about 80 s a song,
+safe to restart), then finish.py FOLDER --again (writes the songs, about 12 min for 150). table.py lists the results
+with ! for doubtful ones; verify.py checks the finished folders; report.py WORK --bars prints every bar.
+Songs in HAVE (prepare.py) are skipped: better versions from separate tracks exist. work/old/songs holds replaced versions.
+
+Checked against 50 bars of the printed score of My Old School (the score is not included).
+
+If the song comes as separate tracks, no separation is needed: pass the other tracks and `--drums "drum track.wav"`.
+
+Volume: every song is levelled to -10 LUFS (TARGET_LUFS). YARG's "Normalize Audio" setting turns that back down.
+
+tabcheck.py scores charts against the tab versions in YARG Songs (right + extra - missing); tryset.py re-charts ten such
+songs with other settings into a separate folder, so a change to the converter can be judged before songs are rebuilt.
+After a rebuild: zsh verifyall.sh (checks every finished song, about a minute).
