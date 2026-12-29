@@ -8,7 +8,7 @@ SPAN = 3                                                       # frets between t
 
 def tuning(ev, std):
     """How much the strings are tuned down (semitones, lowest string first), judged by notes below the normal range"""
-    low = Counter(e.pitches[0] for e in ev); n = sum(low.values()); need = max(3, .01 * n)
+    low = Counter(e.pitches[0] for e in ev); n = sum(low.values()); need = max(3, (.04 if len(std) == 6 else .01) * n)      # a guitar track often has a few low notes from other instruments
     d = next((k for k in (5, 4, 3, 2, 1) if sum(c for p, c in low.items() if p == std[0] - k) >= need), 0)
     if d == 0: return [0] * len(std)
     if d == 2: return [-2] + [0] * (len(std) - 1)              # drop D is far more common than everything a whole step down
