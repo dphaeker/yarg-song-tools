@@ -203,7 +203,7 @@ def tabs(d):
     link = json.load(open(d + "/realguitar.json")); return (json.load(open(d + "/realguitar-tab.json")), link) if link.get("source") == "realguitar-tab.json" else (None, {})
 
 def load(name):
-    d = folder(name); mark = stamp(d); mid = mido.MidiFile(d + "/notes.mid"); T = named(mid); tempos, sigs = tempo_map(mid); parts = {}; tab, link = tabs(d)
+    d = folder(name); mark = stamp(d); mid = mido.MidiFile(d + "/notes.mid"); T = named(mid); tempos, sigs = tempo_map(mid); parts = {}; tab, link = tabs(d); tracks = stems(d)
     if "PART ELITE_DRUMS" in T and "PART DRUMS" in T: parts["drums"] = dict(kind="drums", items=read_drums(T))
     for k in ("lead", "rhythm", "bass"):
         a = tab and arrangement(tab, link, k)
@@ -212,9 +212,9 @@ def load(name):
     if "PART VOCALS" in T: parts["vocals"] = dict(kind="vocals", items=read_vocals(T["PART VOCALS"]))
     for k, track in LANES.items():
         if track in T: parts[k] = dict(kind="lanes", items=read_lanes(T[track]))
-    for k, p in parts.items(): p["title"] = "Real guitar" if k == "lead" and "rhythm" not in parts else TITLES[k]; p["alone"] = bool(stems(d, k)[0])
+    for k, p in parts.items(): p["title"] = "Real guitar" if k == "lead" and "rhythm" not in parts else TITLES[k]; p["track"] = STEM[k] if STEM[k] in tracks else "song" if "song" in tracks else next(iter(tracks), None)
     back = os.path.join(BACKUPS, name); kept = sorted(os.listdir(back)) if os.path.isdir(back) else []
-    return dict(name=name, stamp=mark, ppq=mid.ticks_per_beat, tempos=tempos, sigs=sigs, parts=parts, backups=[b for b in kept if not b.startswith(".")])
+    return dict(name=name, stamp=mark, ppq=mid.ticks_per_beat, tempos=tempos, sigs=sigs, parts=parts, tracks=list(tracks), backups=[b for b in kept if not b.startswith(".")])
 
 def clean(kind, items):
     """Only the fields we know, with sensible values"""
@@ -287,22 +287,28 @@ def restore(name, which):
         return load(name)
 
 # ------------------------------------------------------------------ sound
-def stems(d, part):
-    """-> the files with this instrument, and all the others"""
-    files = sorted(f for f in glob.glob(glob.escape(d) + "/*") if os.path.splitext(f)[1].lower() in (".opus", ".ogg", ".mp3", ".wav", ".flac", ".m4a") and not re.match(r"(preview|crowd)", os.path.basename(f)))
-    mine = [f for f in files if re.fullmatch(STEM[part] + r"(_\d)?", os.path.splitext(os.path.basename(f))[0])]; return mine, [f for f in files if f not in mine]
+def stems(d):
+    """-> the song's sound files by track: {"drums": [files], ...}. drums_1, drums_2 and so on are one track"""
+    out = {}
+    for f in sorted(os.listdir(d)):
+        name, ext = os.path.splitext(f)
+        if ext.lower() in (".opus", ".ogg", ".mp3", ".wav", ".flac", ".m4a") and not re.match(r"(preview|crowd)", name): out.setdefault(re.sub(r"_\d$", "", name), []).append(os.path.join(d, f))
+    first = ["drums", "bass", "guitar", "rhythm", "keys", "vocals"]; return dict(sorted(out.items(), key=lambda t: (first.index(t[0]) if t[0] in first else 9 if t[0] != "song" else 10, t[0])))
 
-def sound(name, part, which, speed):
-    d = folder(name); mine, rest = stems(d, part); files = mine if which == "part" else rest
-    if not files: return None
-    out = os.path.join(CACHE, re.sub(r"\W+", "_", f"{name} {STEM[part]} {which} {speed}") + ".wav")
-    with SOUND:
+def sound(name, track, speed):
+    files = stems(folder(name)).get(track)
+    if not files: raise Bad("That track isn't in the song.")
+    out = os.path.join(CACHE, re.sub(r"\W+", "_", f"{name} {track} {speed}") + ".wav")
+    with LOCK: mine = MAKING.setdefault(out, threading.Lock())
+    with mine, SOUND:                                                              # a few at a time, and never the same one twice
         if not os.path.exists(out):
             tempo = {1: "", .75: ",atempo=0.75", .5: ",atempo=0.5"}[speed]; args = [x for f in files for x in ("-i", f)]
             subprocess.run([FFMPEG, "-v", "error", "-y", *args, "-filter_complex", f"amix=inputs={len(files)}:normalize=0,volume=0.7{tempo}", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", out + ".tmp.wav"], check=True)
             os.replace(out + ".tmp.wav", out)
-            for old in sorted(glob.glob(CACHE + "/*.wav"), key=os.path.getmtime)[:-16]: os.remove(old)
-        return open(out, "rb").read()
+        data = open(out, "rb").read(); os.utime(out)
+    with LOCK:
+        for old in sorted((f for f in glob.glob(CACHE + "/*.wav") if not f.endswith(".tmp.wav")), key=os.path.getmtime)[:-24]: os.remove(old)
+    return data
 
 # ------------------------------------------------------------------ the page
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -326,8 +332,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path == "/songs": self.send(dict(editor=True, songs=songs()))
             elif u.path == "/song": self.send(load(q["name"]))
             elif u.path == "/sound":
-                if q["part"] not in STEM or q["which"] not in ("part", "rest") or q["speed"] not in ("1", "0.75", "0.5"): raise Bad("Unknown sound.")
-                data = sound(q["name"], q["part"], q["which"], float(q["speed"])); self.send(data or b"", "audio/wav")
+                if q["speed"] not in ("1", "0.75", "0.5"): raise Bad("Unknown speed.")
+                self.send(sound(q["name"], q["track"], float(q["speed"])), "audio/wav")
             else: self.send(dict(error="not found"), code=404)
         self.handle_one(work)
     def do_POST(self):
@@ -345,7 +351,7 @@ if __name__ == "__main__":
     SONGS = os.path.abspath(a.songs); PORT = a.port; url = f"http://127.0.0.1:{PORT}/"; BACKUPS = a.backups or BACKUPS
     FFMPEG = shutil.which("ffmpeg") or next((f for f in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if os.path.exists(f)), None)
     if not FFMPEG: sys.exit("ffmpeg is missing. Install it first (see the README).")
-    SOUND = threading.Lock()
+    SOUND = threading.Semaphore(4); MAKING = {}
     try: server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError:
         if not a.no_open: webbrowser.open(url)
