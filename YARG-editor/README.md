@@ -17,7 +17,7 @@ Pro keys can't be edited yet.
 ## Using it
 
 Behind the notes is the sound of that instrument, so you can see where it's played. Play it, slow it down or loop a bar. All the
-song's tracks play together; each one, and the chart's own notes, can be muted, played alone (S) or made louder and softer.
+song's tracks play together (scrolling doesn't stop them; "Go to playing spot" brings you back); each one, and the chart's own notes, can be muted, played alone (S) or made louder and softer.
 
 - From the keyboard: arrows move the mark, D adds a note there. Faster still, press the number next to a drum or color, or type a
   fret on the marked string. This works while the song plays too. Notes land on the snap step, 1/8 to start with; [ and ] change it.
