@@ -19,9 +19,9 @@ Pro keys can't be edited yet.
 Behind the notes is the sound of that instrument, so you can see where it's played. Play it, slow it down or loop a bar. All the
 song's tracks play together; each one, and the chart's own notes, can be muted, played alone (S) or made louder and softer.
 
-- From the keyboard: arrows move the mark, N adds a note there. Faster still, press the number next to a drum or color, or type a
+- From the keyboard: arrows move the mark, D adds a note there. Faster still, press the number next to a drum or color, or type a
   fret on the marked string. This works while the song plays too. Notes land on the snap step, 1/8 to start with; [ and ] change it.
-- Every button shows its key. Q selects a note, E fills the measure with 1/8 notes on the marked row, and D deletes the measure's notes
+- Every button shows its key. S selects a note, D adds one and F deletes one. W selects the measure, E fills it with 1/8 notes on the marked row, and R deletes its notes
   (nothing after it moves, so the chart stays with the recording).
 - With the mouse: double-click adds a note, dragging moves it, right-click deletes it.
 - On tab, select notes and type a number to change their fret. ↑ and ↓ move a note to the next string and keep the pitch.
