@@ -236,7 +236,7 @@ def transcribe(W, raw):
     pk = PeakPicker(fps=100).pick(raw["adtof"])[0]
     def slots(times):
         s = np.interp(times, T, np.arange(n), left=-9, right=-9); return {int(round(x)) for x in s if x >= 0}
-    late = lateness(beats, np.concatenate([pk[p] for p in (35, 38, 42)]))
+    late = late_a = lateness(beats, np.concatenate([pk[p] for p in (35, 38, 42)]))
     A = {k: slots(np.array(pk[p]) - late) for k, p in (("K", 35), ("S", 38), ("T", 47), ("H", 42), ("C", 49))}
     dt = lambda P: slots([h["onset"] - shift for h in raw["dt_stem"] if h["pitch"] in P])
     D = {"K": dt({35, 36}), "S": dt({37, 38, 40}), "T": dt({41, 43, 45, 47, 48, 50}), "H": dt({42, 46, 44}), "C": dt({49, 57, 55, 52}), "R": dt({51, 53, 59})}
@@ -305,7 +305,7 @@ def transcribe(W, raw):
     # In the middle of a hi-hat groove (sure hi-hats within two beats on both sides) a weak one is just a soft one.
     groove = np.array([((pos[sure] >= q - 24) & (pos[sure] < q)).sum() >= NEAR and ((pos[sure] > q) & (pos[sure] <= q + 24)).sum() >= NEAR for q in pos])
     cym = {i for i in cym if groove[i] or ringing[i] > -(RINGS if i in drum else SOFT) or i in A["H"] or i in A["C"]}
-    ring = np.array([top.db(t, .10, .18) for t in T]); late = np.array([top.db(t, .30, .42) for t in T])
+    ring = np.array([top.db(t, .10, .18) for t in T])
     base = np.median(ring[sorted(i for i in cym if pos[i] % 12 == 0 and votes("H", i) == 2)]) if any(pos[i] % 12 == 0 and votes("H", i) == 2 for i in cym) else -40
     # A hi-hat only counts as open if it can be heard ringing on, which needs a gap before the next hit
     order = sorted(cym); after = dict(zip(order, order[1:]))
@@ -324,11 +324,32 @@ def transcribe(W, raw):
         here, following = at[b * 12], at.get(b * 12 + 12)
         if i not in cym and i not in busy and (groove[i] or ringing[i] > -SOFT) and heard >= .33 and here in cym and (following is None or following in cym) and here not in crash:
             kinds[i] = "closed"; stats["filled"] += 1
-    ride = {i for i in kinds if i in D["R"]}
-    for i, k in kinds.items():
-        near = [j for j in kinds if abs(pos[j] - pos[i]) <= 96]
-        if k != "crash" and sum(j in ride for j in near) > .6 * len(near):
-            k = "ride"
+    # Riding on a crash or an open hi-hat, one cymbal rings into the next and the off-beats seem to hold something.
+    # Where nothing new is heard on them, the drummer plays quarters: drop the off-beats, and close gaps on the beat.
+    fall = np.array([top.db(t, 0, .03) for t in T]) - ring; new = np.log(np.maximum(np.maximum(F["hh"][:, 1], F["crash"][:, 1]), 1))
+    act = lambda c: np.array([raw["adtof"][max(0, int((t + late_a) * 100) - 3):int((t + late_a) * 100) + 5, c].max(initial=0) for t in T])
+    hat, wash = act(3), act(4); was = dict(kinds); hitting = {i for i, p, _ in notes}
+    for b in range(len(mode)):
+        w = range(max(0, b - 4), min(len(mode), b + 5)); I = [at[x * 12] for x in w if at[x * 12] in was]; J = [offbeat[x] for x in w]
+        if len(I) < .6 * len(w) or np.median(fall[I]) >= FALLS or np.mean([votes("H", j) == 2 for j in J]) >= .2 or np.median(new[J]) >= NEWS or np.mean([x in D["R"] for x in I]) > RIDES: continue
+        i, j = at[b * 12], offbeat[b]
+        if j in kinds and votes("H", j) < 2 and wash[j] < .5: del kinds[j]; stats["quarters"] = stats.get("quarters", 0) + 1
+        if i not in kinds and i in hitting and i not in busy and sum(at.get(b * 12 + f) in snare for f in STRAIGHT) < 2:
+            kinds[i] = "closed"; stats["filled"] += 1
+    # Which cymbal is being ridden shows over a few beats: one transcriber hears "cymbal" instead of "hi-hat" on a crash.
+    # It hears a ride as "cymbal" too, so there the other one decides. A ride that sounds like a hi-hat to the first one must
+    # at least be louder than the hi-hat in the separated tracks.
+    has = np.array(sorted(kinds), int); kit_db = {s: np.array([kit[s].db(t, .10, .18) for t in T]) for s in ("ride", "hh")}
+    around = {}
+    for i in has:
+        near = has[abs(pos[has] - pos[i]) <= 48]; beat = near[pos[near] % 12 == 0]; around[i] = beat if len(beat) > 2 else near
+    ridden = {i: np.median((wash - hat)[around[i]]) > WASH for i in has}     # then the majority around, so that it doesn't flip from beat to beat
+    for i in has:
+        near, k = around[i], kinds[i]
+        rides = np.mean([j in D["R"] for j in near])
+        if k != "crash" and (rides > RIDES and np.mean([ridden[j] for j in near]) > .5 or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[near]) > 5): k = "ride"
+        elif k == "crash" or np.mean([ridden[j] for j in near]) > .5: k = "crash"
+        elif k == "open" and fall[i] >= 2.5: k = "closed"
         notes.append((i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n"))
     notes = sorted((int(pos[i]), p, k) for i, p, k in notes)
     return beats, bars, notes, stats
@@ -338,6 +359,9 @@ def transcribe(W, raw):
 # and to rise TOM_RISE times above what came before. TOM_PAIR: how strong the second of two toms hit together must be.
 TOM_SPAN, TOM_NEAR, TOM_SOFT, TOM_RISE, TOM_PAIR = 36, 2, .2, 2.0, .5
 NEAR = 1                  # sure hi-hats needed on each side
+FALLS, NEWS = 3.5, .6      # riding quarters: a cymbal falls less than this (dB in .1 s), and what is new on the off-beats (log of the rise)
+WASH = .3                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
+RIDES = .4                # share of the hits around that must be heard as a ride
 CRASHY = 2.0              # dB: how much more than a hi-hat a crash rings
 RINGS, SOFT = 3.0, 15.0   # dB: how much weaker a hi-hat may ring that one transcriber heard, or that is filled in by rule
 TARGET_LUFS = -10.0       # as loud as a modern record

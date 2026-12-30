@@ -27,6 +27,9 @@ the backing track. The slow results are kept, so running it again is quick.
 This makes a "(full band)" version of every "(from recording)" song in YARG Songs that doesn't have one, two at a time in the
 background. Existing songs aren't changed. It can be stopped and started again, and work/allsongs.log shows how far it is.
 
+After changing the drum converter, `newdrums.py "../YARG Songs/SONG (full band)" WORK-NAME OUT-FOLDER` makes a copy of a finished song
+with its drums written again; `--from 84` keeps the drums before measure 84, for a song that was partly corrected by hand.
+
 After changing how vocals or bass are written, `allsongs.py "../YARG Songs" MP3-FOLDER --renew` writes both again in the added songs,
 a few seconds each, without listening again.
 
