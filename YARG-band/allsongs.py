@@ -60,6 +60,7 @@ def finish(song, artist, title, mp3, out):
 
 def renew(name, artist, title, out):
     """The vocals and bass of a song that was added before, written again after a change here"""
+    if libs.edited(out): return say(f"KEPT {os.path.basename(out)}, it was changed in the chart editor")
     W = os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title))); new = W + "/" + os.path.basename(out); band.renew_vocals(W, new); n = band.renew_bass(W, new)
     check = subprocess.run([sys.executable, libs.HERE + "/check.py", new, W], capture_output=True, text=True).stdout.strip().split("\n")[-1]
     if not check.startswith("OK"): raise ValueError("check: " + check)

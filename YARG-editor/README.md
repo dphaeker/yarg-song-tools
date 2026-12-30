@@ -1,0 +1,34 @@
+# Chart editor
+
+A small editor for fixing the songs in "YARG Songs" by ear and by eye. It runs in your browser, and only on your own computer.
+
+**To open it:** double-click `Edit charts.command`. A Terminal window opens and stays open while you edit; close it when you're done.
+Or from a terminal: `../YARG-recordings/.venv/bin/python editor.py ["SONGS FOLDER"]`
+
+## What it edits
+
+- Drums, with every cymbal, open and closed hi-hat and the pedal. The four color version is changed along with it.
+- Real guitar (lead and rhythm) and real bass, as tab. The easier levels are changed along with Expert.
+- Vocals: pitch, timing and words.
+- Guitar, bass and keys with five colors. These are separate from the real guitar and bass, so a fix in one isn't made in the other.
+
+Pro keys can't be edited yet.
+
+## Using it
+
+Behind the notes is the sound of that instrument, so you can see where it's played. Play it, slow it down, loop a bar, and set how loud
+the instrument, the rest of the band and the chart's own notes are.
+
+- Double-click adds a note, dragging moves it, right-click deletes it.
+- On tab, type the fret number. ↑ and ↓ move a note to the next string and keep the pitch.
+- To fix a bar and use it elsewhere: drag along the bar numbers to loop it, Cmd A, Cmd C, click another bar number, Cmd V.
+- Help in the editor lists all the keys.
+
+After saving, rescan songs in YARG.
+
+## Copies
+
+Every save first puts the song's charts in `backups/SONG/`: the original and the last 29. "Earlier copies" in the editor brings one back.
+The song maker (`../YARG-band`) doesn't write over a song that was changed here.
+
+It needs ffmpeg, and the library mido, which the drum converter (`../YARG-recordings`) already has.

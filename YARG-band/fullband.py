@@ -6,6 +6,8 @@ import libs, sys, os, argparse, subprocess, time
 import rec2yarg as r, gp2yarg as g
 ap = argparse.ArgumentParser(); ap.add_argument("audio"); ap.add_argument("--artist", required=True); ap.add_argument("--title", required=True)
 ap.add_argument("--out", default=os.path.join(libs.HERE, "..", "YARG Songs")); a = ap.parse_args(); t0 = time.time()
+if libs.edited(g.safe(f"{a.artist} - {a.title} (full band)")) and os.path.isdir(os.path.join(a.out, g.safe(f"{a.artist} - {a.title} (full band)"))):
+    sys.exit("This song was changed in the chart editor, and making it again would undo that. Use another --title, or move its folder out of ../YARG-editor/backups first.")
 quiet = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 def run(cmd, what):
     p = subprocess.run(cmd, **quiet)

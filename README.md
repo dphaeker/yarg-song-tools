@@ -10,6 +10,7 @@ There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, share
 |---|---|
 | [YARG-recordings](YARG-recordings/README.md) | MP3 to a YARG song with a drum part. Start here. |
 | [YARG-band](YARG-band/README.md) | MP3 to a full band song with one command: drums, guitar, bass, keys and vocals, plus Real Guitar and Bass with strings and frets. Newer and less tested than the drums. |
+| [YARG-editor](YARG-editor/README.md) | An editor in your browser for fixing the finished charts: drums, guitar and bass tab, and vocals. |
 | [YARG-drums](YARG-drums/README.md) | Guitar Pro tab to a YARG song, with a computer-played backing track. The other two use its chart writer. |
 
 ## How an MP3 becomes a song
