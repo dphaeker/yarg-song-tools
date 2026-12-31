@@ -373,8 +373,9 @@ def transcribe(W, raw):
             kinds[i] = "closed"; stats["filled"] += 1
     # Which cymbal is being ridden shows over a few beats: one transcriber hears "cymbal" instead of "hi-hat" on a crash.
     # It hears a ride as "cymbal" too, so there the other one decides. A ride that sounds like a hi-hat to the first one must
-    # at least be louder than the hi-hat in the separated tracks.
-    has = np.array(sorted(kinds), int); kit_db = {s: np.array([kit[s].db(t, .10, .18) for t in T]) for s in ("ride", "hh")}
+    # at least be louder than the hi-hat in the separated tracks. Where rides are only heard now and then, the ride track
+    # must hold something too, or it's a crash.
+    has = np.array(sorted(kinds), int); kit_db = {s: np.array([kit[s].db(t, .10, .18) for t in T]) for s in ("ride", "hh", "crash")}
     # A single hit is often unclear, so hits of the song that sound alike are judged together, and then the beats around.
     same = alike(W, T[has]) if len(has) else np.zeros((0, 1), int); here = [np.flatnonzero(abs(pos[has] - pos[i]) <= 48) for i in has]
     here = [b if len(b) > 2 else j for j in here for b in [j[pos[has[j]] % 12 == 0]]]
@@ -385,7 +386,8 @@ def transcribe(W, raw):
     for x, i in enumerate(has):
         near, k = here[x], kinds[i]
         rides, big = rode[near].mean(), more[near].mean() > .5
-        if k != "crash" and (rides > RIDES and big or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[has[near]]) > 5): k = "ride"
+        quiet = np.median((kit_db["ride"] - kit_db["crash"])[has[near]]) < NO_RIDE
+        if k != "crash" and (rides > RIDES and big and (rides > .7 or not quiet) or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[has[near]]) > 5): k = "ride"
         elif k == "crash" or big: k = "crash"
         elif k == "open" and (fall[i] >= 2.5 or fall[i] < -6 or gap[i] < OPEN_GAP): k = "closed"
         notes.append((i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n"))
@@ -400,6 +402,7 @@ NEAR = 1                  # sure hi-hats needed on each side
 FALLS, NEWS = 3.5, .6      # riding quarters: a cymbal falls less than this (dB in .1 s), and what is new on the off-beats (log of the rise)
 WASH = .2                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
 RIDES = .35               # share of the hits around that must be heard as a ride
+NO_RIDE = -20             # ride track this much quieter than the crash track (dB): no ride there
 OPEN_GAP = .22            # seconds without another hit that it takes to hear whether a hi-hat is open
 CRASHY = 2.0              # dB: how much more than a hi-hat a crash rings
 RINGS, SOFT = 3.0, 15.0   # dB: how much weaker a hi-hat may ring that one transcriber heard, or that is filled in by rule
