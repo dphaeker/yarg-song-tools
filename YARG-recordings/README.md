@@ -16,8 +16,9 @@ fills are approximate, nothing faster than sixteenths (or six to a beat). Each b
 A song is counted at one speed throughout; when the beat tracker switches to half or double, the faster count wins.
 
 Cymbals that ring into each other (riding a crash or an open hi-hat) are written as quarters unless something new is heard on the
-off-beats, and which cymbal it is gets decided over a few beats. Against tabs of ten songs and two charts corrected by hand, that is the
-right cymbal 89% of the time (83% before). ../YARG-band/newdrums.py puts newly written drums into a finished full band song.
+off-beats. Which cymbal it is gets decided over a few beats, together with the 25 hits of the song that sound most alike. Against tabs of
+13 songs and two charts corrected by hand, that is the right cymbal 90% of the time. A rule that dropped extra eighths on one of these songs
+made nine others worse, so test a change on many songs. ../YARG-band/newdrums.py puts newly written drums into a finished full band song.
 
 A whole folder of "Artist - Title.mp3": run prepare.py FOLDER 0/2 and 1/2 side by side (slow part, about 80 s a song,
 safe to restart), then finish.py FOLDER --again (writes the songs, about 12 min for 150). table.py lists the results

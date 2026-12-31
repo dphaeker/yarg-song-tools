@@ -206,6 +206,22 @@ def find_bars(beats, down):
     return starts, m, float(np.mean(np.isin(di, starts))) if len(di) else 0.0
 
 
+def alike(W, times, k=25):
+    """For each cymbal hit the k hits of the song whose tone color is closest (itself included)."""
+    import librosa
+    def bands(x, sr):
+        m = librosa.power_to_db(librosa.feature.melspectrogram(y=x, sr=sr, n_fft=2048, hop_length=sr // 100, n_mels=48, fmin=1500, fmax=16000), top_db=None)
+        part = lambda a, b: np.array([m[:, min(int((t + a) * 100), m.shape[1] - 1):max(int((t + b) * 100), int((t + a) * 100) + 1)].mean(1) for t in times])
+        return part(.01, .06), part(.08, .2)
+    parts = [sf.read(snd(f"{W}/kit/*({s})*"), dtype="float32") for s in ("hh", "ride", "crash")]
+    m = min(len(x) for x, _ in parts); hit, rest = bands(sum(x[:m].mean(1) for x, _ in parts), parts[0][1])
+    x, sr = sf.read(snd(W + "/drums.wav"), dtype="float32"); full = bands(x.mean(1), sr)[1]
+    level = lambda a: a.mean(1, keepdims=True)       # the color, without how loud it is, and how much it rings on
+    v = np.clip(np.concatenate([rest - level(rest), .5 * (full - level(full)), 3 * (level(rest) - level(hit))], 1), -40, 40)
+    far = (v ** 2).sum(1)[:, None] + (v ** 2).sum(1)[None] - 2 * v @ v.T
+    return np.argsort(far, 1, kind="stable")[:, :k]
+
+
 def transcribe(W, raw):
     from adtof_pytorch import PeakPicker
     kit = {s: Env(snd(f"{W}/kit/*({s})*"), {"kick": 30, "toms": 60}.get(s, 200)) for s in KIT}
@@ -340,15 +356,16 @@ def transcribe(W, raw):
     # It hears a ride as "cymbal" too, so there the other one decides. A ride that sounds like a hi-hat to the first one must
     # at least be louder than the hi-hat in the separated tracks.
     has = np.array(sorted(kinds), int); kit_db = {s: np.array([kit[s].db(t, .10, .18) for t in T]) for s in ("ride", "hh")}
-    around = {}
-    for i in has:
-        near = has[abs(pos[has] - pos[i]) <= 48]; beat = near[pos[near] % 12 == 0]; around[i] = beat if len(beat) > 2 else near
-    ridden = {i: np.median((wash - hat)[around[i]]) > WASH for i in has}     # then the majority around, so that it doesn't flip from beat to beat
-    for i in has:
-        near, k = around[i], kinds[i]
-        rides = np.mean([j in D["R"] for j in near])
-        if k != "crash" and (rides > RIDES and np.mean([ridden[j] for j in near]) > .5 or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[near]) > 5): k = "ride"
-        elif k == "crash" or np.mean([ridden[j] for j in near]) > .5: k = "crash"
+    # A single hit is often unclear, so hits of the song that sound alike are judged together, and then the beats around.
+    same = alike(W, T[has]) if len(has) else np.zeros((0, 1), int); here = [np.flatnonzero(abs(pos[has] - pos[i]) <= 48) for i in has]
+    here = [b if len(b) > 2 else j for j in here for b in [j[pos[has[j]] % 12 == 0]]]
+    more = np.median((wash - hat)[has][same], 1); more = np.array([np.median(more[j]) for j in here]) > WASH
+    rode = np.array([i in D["R"] for i in has], float); rode = (rode + rode[same].mean(1)) / 2     # a ride part can be short
+    for x, i in enumerate(has):
+        near, k = here[x], kinds[i]
+        rides, big = rode[near].mean(), more[near].mean() > .5
+        if k != "crash" and (rides > RIDES and big or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[has[near]]) > 5): k = "ride"
+        elif k == "crash" or big: k = "crash"
         elif k == "open" and fall[i] >= 2.5: k = "closed"
         notes.append((i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n"))
     notes = sorted((int(pos[i]), p, k) for i, p, k in notes)
@@ -360,8 +377,8 @@ def transcribe(W, raw):
 TOM_SPAN, TOM_NEAR, TOM_SOFT, TOM_RISE, TOM_PAIR = 36, 2, .2, 2.0, .5
 NEAR = 1                  # sure hi-hats needed on each side
 FALLS, NEWS = 3.5, .6      # riding quarters: a cymbal falls less than this (dB in .1 s), and what is new on the off-beats (log of the rise)
-WASH = .3                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
-RIDES = .4                # share of the hits around that must be heard as a ride
+WASH = .2                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
+RIDES = .35               # share of the hits around that must be heard as a ride
 CRASHY = 2.0              # dB: how much more than a hi-hat a crash rings
 RINGS, SOFT = 3.0, 15.0   # dB: how much weaker a hi-hat may ring that one transcriber heard, or that is filled in by rule
 TARGET_LUFS = -10.0       # as loud as a modern record
