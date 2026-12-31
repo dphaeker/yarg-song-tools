@@ -222,6 +222,25 @@ def alike(W, times, k=25):
     return np.argsort(far, 1, kind="stable")[:, :k]
 
 
+def tom_pitch(x, sr):
+    """Where a tom's first overtone is louder than its tone, the tone counts."""
+    s = abs(np.fft.rfft(x * np.hanning(len(x)), 65536)); f = np.fft.rfftfreq(65536, 1 / sr)
+    def peak(a, b): m = (f > a) & (f < b); i = s[m].argmax(); return f[m][i], s[m][i]
+    top, p = peak(50, 300); low, q = peak(top * .44, top * .56) if top > 84 else (0, 0)
+    return low if q > .3 * p else top
+
+
+def tom_names(pitches, gap=.18):
+    """Every kit is tuned differently, so the song's own toms are sorted into up to three groups by pitch. -> pitch: note"""
+    groups = [[v] for v in sorted(np.log(pitches))]
+    while len(groups) > 1:
+        apart = [np.mean(b) - np.mean(a) for a, b in zip(groups, groups[1:])]; i = int(np.argmin(apart))
+        if apart[i] > gap and len(groups) <= 3: break
+        groups[i] += groups.pop(i + 1)
+    middle = [np.mean(g) for g in groups]
+    return lambda h: (43, 47, 50)[int(np.argmin([abs(np.log(h) - m) for m in middle]))]
+
+
 def transcribe(W, raw):
     from adtof_pytorch import PeakPicker
     kit = {s: Env(snd(f"{W}/kit/*({s})*"), {"kick": 30, "toms": 60}.get(s, 200)) for s in KIT}
@@ -293,13 +312,13 @@ def transcribe(W, raw):
         x, _ = sf.read(snd(W + "/kit/*(toms)*"), dtype="float32"); x = x.mean(1); freq = np.fft.rfftfreq(65536, 1 / sr); m = (freq > 55) & (freq < 350)
         def spec(t, size=4410):
             a = x[max(0, int(t * sr)):][:size]; return abs(np.fft.rfft(a * np.hanning(len(a)), 65536))[m]
-        f0 = []; which = lambda h: 43 if h < 105 else 47 if h < 150 else 50
-        for i in toms:
-            new = np.maximum(spec(T[i] + .01) - .7 * spec(T[i] - .11), 0); h = freq[m][spec(T[i] + .01, 6615).argmax()]; f0.append(h); notes.append((i, which(h), "n"))
+        f0 = [tom_pitch(x[max(0, int((T[i] + .02) * sr)):][:sr // 5], sr) for i in toms]; which = tom_names(f0)
+        for i, h0 in zip(toms, f0):
+            new = np.maximum(spec(T[i] + .01) - .7 * spec(T[i] - .11), 0); h = freq[m][spec(T[i] + .01, 6615).argmax()]; notes.append((i, which(h0), "n"))
             # a second drum hit at the same time shows as another peak well away from the first
             far = (freq[m] < h / 1.25) | ((freq[m] > h * 1.25) & (freq[m] < h * 1.75)); far &= np.array([which(v) != which(h) for v in freq[m]])
             peaks = far & (new >= np.roll(new, 1)) & (new >= np.roll(new, -1))
-            if both[i] and peaks.any() and (new * peaks).max() > TOM_PAIR * new.max() and i not in snare:
+            if both[i] and peaks.any() and (new * peaks).max() > TOM_PAIR * new.max() and i not in snare and which(freq[m][(new * peaks).argmax()]) != which(h0):
                 notes.append((i, which(freq[m][(new * peaks).argmax()]), "n")); stats["tom_pairs"] = stats.get("tom_pairs", 0) + 1
         stats["tom_hz"] = sorted(np.round(f0).astype(int).tolist())
 
@@ -361,12 +380,14 @@ def transcribe(W, raw):
     here = [b if len(b) > 2 else j for j in here for b in [j[pos[has[j]] % 12 == 0]]]
     more = np.median((wash - hat)[has][same], 1); more = np.array([np.median(more[j]) for j in here]) > WASH
     rode = np.array([i in D["R"] for i in has], float); rode = (rode + rode[same].mean(1)) / 2     # a ride part can be short
+    # The next hit of any drum would pass for a hi-hat that rings on
+    all_hits = np.array(sorted({i for i, _, _ in notes} | set(kinds)), int); gap = dict(zip(all_hits, np.append(np.diff(T[all_hits]), 9)))
     for x, i in enumerate(has):
         near, k = here[x], kinds[i]
         rides, big = rode[near].mean(), more[near].mean() > .5
         if k != "crash" and (rides > RIDES and big or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[has[near]]) > 5): k = "ride"
         elif k == "crash" or big: k = "crash"
-        elif k == "open" and fall[i] >= 2.5: k = "closed"
+        elif k == "open" and (fall[i] >= 2.5 or fall[i] < -6 or gap[i] < OPEN_GAP): k = "closed"
         notes.append((i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n"))
     notes = sorted((int(pos[i]), p, k) for i, p, k in notes)
     return beats, bars, notes, stats
@@ -379,6 +400,7 @@ NEAR = 1                  # sure hi-hats needed on each side
 FALLS, NEWS = 3.5, .6      # riding quarters: a cymbal falls less than this (dB in .1 s), and what is new on the off-beats (log of the rise)
 WASH = .2                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
 RIDES = .35               # share of the hits around that must be heard as a ride
+OPEN_GAP = .22            # seconds without another hit that it takes to hear whether a hi-hat is open
 CRASHY = 2.0              # dB: how much more than a hi-hat a crash rings
 RINGS, SOFT = 3.0, 15.0   # dB: how much weaker a hi-hat may ring that one transcriber heard, or that is filled in by rule
 TARGET_LUFS = -10.0       # as loud as a modern record
