@@ -41,7 +41,8 @@ def score(M, R):
         else: j -= 1
     return good, n, r
 if __name__ == "__main__":
-    src = sys.argv[1] if len(sys.argv) > 1 else None; tabs = {KEY(os.path.basename(d)): d for d in glob.glob("../YARG Songs/*") if "(from recording)" not in d}
+    src = sys.argv[1] if len(sys.argv) > 1 else None; ini = lambda d: open(d + "/song.ini", encoding="utf-8-sig").read()
+    tabs = {KEY(os.path.basename(d)): d for d in glob.glob(os.environ.get("TABS", "../YARG Songs") + "/*") if os.path.exists(d + "/song.ini") and "charter = rec2yarg" not in ini(d)}
     tot = collections.defaultdict(lambda: np.zeros(3, int))
     for k, d in sorted(tabs.items()):
         W = next((f for f in glob.glob(f"{src}/*.pkl" if src else "work/*/notes.pkl") if KEY(os.path.basename(f)[:-4] if src else f.split("/")[1]) == k), None)

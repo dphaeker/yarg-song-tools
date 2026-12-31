@@ -46,7 +46,7 @@ def listen(song, artist, title, mp3, out):
         text = p.communicate()[0]
         if p.returncode: raise RuntimeError(f"{k}: {text[-600:]}")
     t2 = time.time(); name = os.path.basename(out); new = W + "/" + name; shutil.rmtree(new, ignore_errors=True)
-    built = band.build(W); band.make(W, artist, title, new, song, "full band", built); fingering.make(W, new, built); open(W + "/ready", "w").close()
+    built = band.build(W); band.make(W, artist, title, new, song, "", built); fingering.make(W, new, built); open(W + "/ready", "w").close()
     shutil.rmtree(W + "/stems"); os.remove(W + "/mix.wav")                     # made here, and quick to make again
     say(f"HEARD {name} | from the {kind} | separating {t1 - t:.0f} s, listening {t2 - t1:.0f} s, sound {time.time() - t2:.0f} s"); finish(song, artist, title, mp3, out)
 
@@ -72,13 +72,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("songs"); ap.add_argument("mp3s"); ap.add_argument("--limit", type=int, default=999); ap.add_argument("--only", default=""); ap.add_argument("--first", default=""); ap.add_argument("--part", default="0/1"); ap.add_argument("--finish", action="store_true"); ap.add_argument("--renew", action="store_true"); ap.add_argument("--source", help="where the \"(from recording)\" songs are, if not in the first folder"); a = ap.parse_args()
     mp3s = {os.path.basename(r.workdir(*os.path.basename(f)[:-4].split(" - ", 1))): f for f in glob.glob(glob.escape(os.path.expanduser(a.mp3s)) + "/* - *.mp3")}; n = 0
     k, parts = map(int, a.part.split("/"))
-    kind = "(full band)" if a.renew else "(from recording)"
+    kind = "" if a.renew else " (from recording)"
     for song in sorted(glob.glob(glob.escape(a.songs if a.renew else a.source or a.songs) + "/*" + kind), key=lambda x: (not any(f and f in x for f in a.first.split(",")), x))[k::parts]:
-        name = os.path.basename(song)[:-len(kind)]; out = os.path.join(a.songs, name + "(full band)")
+        name = os.path.basename(song).removesuffix(kind); out = os.path.join(a.songs, name)
+        if a.renew and not libs.ours(song): continue
         if a.only not in song: continue
-        if not a.renew and glob.glob(glob.escape(os.path.join(a.songs, name)) + "(full band*)"): continue
+        if not a.renew and os.path.exists(out): continue
         ini = configparser.ConfigParser(interpolation=None, strict=False); ini.read(song + "/song.ini", encoding="utf-8-sig"); s = ini[ini.sections()[0]]
-        artist, title = s["artist"], s["name"].replace(" " + kind, "")
+        artist, title = s["artist"], s["name"].removesuffix(kind)
         if shutil.disk_usage(a.songs).free < 25e9: say("STOPPED: less than 25 GB of disk left"); break
         if n >= a.limit: break
         if os.path.exists(os.path.join(libs.HERE, "work", os.path.basename(r.workdir(artist, title)), "ready")) != (a.finish or a.renew): continue

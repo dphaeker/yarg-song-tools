@@ -1,5 +1,5 @@
 """The drums of a finished full band song written again after a change to the drum converter. Everything else in the chart stays.
-    newdrums.py "YARG Songs/SONG (full band)" WORK-NAME OUT-FOLDER [--from BAR]     --from: keep the drums before this bar as they are
+    newdrums.py "YARG Songs/SONG" WORK-NAME OUT-FOLDER [--from BAR]     --from: keep the drums before this bar as they are
 OUT-FOLDER gets a whole copy of the song; the song itself isn't changed."""
 import libs, sys, os, shutil, pickle, configparser, tempfile, mido
 import rec2yarg as r, gp2yarg as g

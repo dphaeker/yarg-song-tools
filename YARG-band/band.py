@@ -412,7 +412,7 @@ def make(W, artist, title, folder, source, label, built=None, audio=True, least=
     if has["vocals"]: new.append(vocal_part(voc, tick))
     src.tracks[-1:-1] = new; src.save(folder + "/notes.mid"); sec = write_audio(W, folder, [k for k in has if has[k]]) if audio else sf.info(W + "/drums.flac").duration; diff = lambda k: 3 if has[k] else -1
     with open(folder + "/song.ini", "w") as fh:
-        fh.write(f"[song]\nname = {title} ({label})\nartist = {artist}\ncharter = rec2yarg (transcribed from the recording)\npro_drums = True\n"
+        fh.write(f"[song]\nname = {title}{f" ({label})" if label else ""}\nartist = {artist}\ncharter = rec2yarg (transcribed from the recording)\npro_drums = True\n"
                  f"diff_drums = 3\ndiff_elite_drums = 3\ndiff_guitar = {diff('guitar')}\ndiff_bass = {diff('bass')}\ndiff_keys = {diff('keys')}\ndiff_keys_real = {diff('keys')}\ndiff_vocals = {diff('vocals')}\n"
                  f"song_length = {int(sec * 1000)}\ndelay = 0\nloading_phrase = All parts transcribed by computer from the recording.\n")
     print({k: len(v) for k, v in P.items()}, "phrases", len(voc), "sung notes", sum(map(len, voc)), "| left out:", [k for k in has if not has[k]] or "nothing"); return has

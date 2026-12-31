@@ -6,7 +6,7 @@ with strings and frets. No tab is needed:
     cd YARG-band
     .venv/bin/python fullband.py "song.mp3" --artist "Artist" --title "Title"
 
-It writes "Artist - Title (full band)" into YARG Songs. An instrument that hardly plays gets no part, and its sound stays in
+It writes "Artist - Title" into YARG Songs. An instrument that hardly plays gets no part, and its sound stays in
 the backing track. The slow results are kept, so running it again is quick.
 
 ## How it works
@@ -24,10 +24,10 @@ the backing track. The slow results are kept, so running it again is quick.
 
     ./run-all.sh MP3-FOLDER
 
-This makes a "(full band)" version of every "(from recording)" song in YARG Songs that doesn't have one, two at a time in the
+This makes a full band version, named without "(from recording)", of every "(from recording)" song in YARG Songs that doesn't have one, two at a time in the
 background. Existing songs aren't changed. It can be stopped and started again, and work/allsongs.log shows how far it is.
 
-After changing the drum converter, `newdrums.py "../YARG Songs/SONG (full band)" WORK-NAME OUT-FOLDER` makes a copy of a finished song
+After changing the drum converter, `newdrums.py "../YARG Songs/SONG" WORK-NAME OUT-FOLDER` makes a copy of a finished song
 with its drums written again; `--from 84` keeps the drums before measure 84, for a song that was partly corrected by hand.
 
 After changing how vocals or bass are written, `allsongs.py "../YARG Songs" MP3-FOLDER --renew` writes both again in the added songs,

@@ -41,6 +41,6 @@ If the song comes as separate tracks, no separation is needed: pass the other tr
 
 Volume: every song is levelled to -10 LUFS (TARGET_LUFS). YARG's "Normalize Audio" setting turns that back down.
 
-tabcheck.py scores charts against the tab versions in YARG Songs (right + extra - missing); tryset.py re-charts ten such
+tabcheck.py scores charts against the tab versions in YARG Songs, or in the folder TABS=... names (right + extra - missing); tryset.py re-charts ten such
 songs with other settings into a separate folder, so a change to the converter can be judged before songs are rebuilt.
 After a rebuild: zsh verifyall.sh (checks every finished song, about a minute).
