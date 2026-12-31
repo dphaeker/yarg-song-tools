@@ -295,6 +295,8 @@ def stems(d):
         if ext.lower() in (".opus", ".ogg", ".mp3", ".wav", ".flac", ".m4a") and not re.match(r"(preview|crowd)", name): out.setdefault(re.sub(r"_\d$", "", name), []).append(os.path.join(d, f))
     first = ["drums", "bass", "guitar", "rhythm", "keys", "vocals"]; return dict(sorted(out.items(), key=lambda t: (first.index(t[0]) if t[0] in first else 9 if t[0] != "song" else 10, t[0])))
 
+SPEEDS = {f"{p / 100:g}" for p in (100, 95, 90, 85, 80, 75, 70, 60, 50, 40, 25)}   # the same as in editor.html
+
 def sound(name, track, speed):
     files = stems(folder(name)).get(track)
     if not files: raise Bad("That track isn't in the song.")
@@ -302,7 +304,8 @@ def sound(name, track, speed):
     with LOCK: mine = MAKING.setdefault(out, threading.Lock())
     with mine, SOUND:                                                              # a few at a time, and never the same one twice
         if not os.path.exists(out):
-            tempo = {1: "", .75: ",atempo=0.75", .5: ",atempo=0.5"}[speed]; args = [x for f in files for x in ("-i", f)]
+            # one atempo goes down to half speed, so slower takes two
+            tempo = "" if speed == 1 else f",atempo={speed}" if speed >= .5 else f",atempo=0.5,atempo={speed * 2:g}"; args = [x for f in files for x in ("-i", f)]
             subprocess.run([FFMPEG, "-v", "error", "-y", *args, "-filter_complex", f"amix=inputs={len(files)}:normalize=0,volume=0.7{tempo}", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", out + ".tmp.wav"], check=True)
             os.replace(out + ".tmp.wav", out)
         data = open(out, "rb").read(); os.utime(out)
@@ -332,7 +335,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif u.path == "/songs": self.send(dict(editor=True, songs=songs()))
             elif u.path == "/song": self.send(load(q["name"]))
             elif u.path == "/sound":
-                if q["speed"] not in ("1", "0.75", "0.5"): raise Bad("Unknown speed.")
+                if q["speed"] not in SPEEDS: raise Bad("Unknown speed.")
                 self.send(sound(q["name"], q["track"], float(q["speed"])), "audio/wav")
             else: self.send(dict(error="not found"), code=404)
         self.handle_one(work)

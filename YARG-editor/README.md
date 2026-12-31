@@ -20,7 +20,7 @@ Pro keys can't be edited yet.
 
 ## Using it
 
-Behind the notes is the sound of that instrument, so you can see where it's played. Play it, slow it down or loop a bar. All the
+Behind the notes is the sound of that instrument, so you can see where it's played. Play it, slow it down (100% to 25%, with , and . or the Speed menu; the pitch stays the same) or loop a bar. The BPM at the playhead, at that speed, is next to the time. All the
 song's tracks play together (scrolling doesn't stop them; "Go to playing spot" brings you back); each one, and the chart's own notes, can be muted, played alone (S) or made louder and softer.
 
 - From the keyboard: arrows move the mark, D adds a note there. Faster still, press the number next to a drum or color, or type a
