@@ -383,6 +383,7 @@ def transcribe(W, raw):
     rode = np.array([i in D["R"] for i in has], float); rode = (rode + rode[same].mean(1)) / 2     # a ride part can be short
     # The next hit of any drum would pass for a hi-hat that rings on
     all_hits = np.array(sorted({i for i, _, _ in notes} | set(kinds)), int); gap = dict(zip(all_hits, np.append(np.diff(T[all_hits]), 9)))
+    final = {}
     for x, i in enumerate(has):
         near, k = here[x], kinds[i]
         rides, big = rode[near].mean(), more[near].mean() > .5
@@ -390,7 +391,16 @@ def transcribe(W, raw):
         if k != "crash" and (rides > RIDES and big and (rides > .7 or not quiet) or rides > .6 and np.median((kit_db["ride"] - kit_db["hh"])[has[near]]) > 5): k = "ride"
         elif k == "crash" or big: k = "crash"
         elif k == "open" and (fall[i] >= 2.5 or fall[i] < -6 or gap[i] < OPEN_GAP): k = "closed"
-        notes.append((i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n"))
+        final[i] = k
+    # Riding a crash on the beats, every kick between them seems to hit it too. A real hit there is heard as a cymbal, and
+    # rings on like the ones on the beats around it, where a drum alone dies away. Neighbours are judged together.
+    main = np.array([i for i in final if pos[i] % 12 == 0], int); maybe = np.array([i for i in sorted(final) if final[i] == "crash" and pos[i] % 12 in (6, 8)], int)
+    if len(main) > 4 and len(maybe):
+        near = [main[abs(pos[main] - pos[i]) <= 30] for i in maybe]
+        real = wash[maybe] - DIES * np.array([fall[i] - np.median(fall[a if len(a) > 1 else main]) for i, a in zip(maybe, near)])
+        real = (real + [np.median(real[abs(pos[maybe] - pos[i]) <= 24]) for i in maybe]) / 2
+        for i in maybe[real < REAL]: del final[i]; stats["no_crash"] = stats.get("no_crash", 0) + 1
+    notes += [(i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n") for i, k in final.items()]
     notes = sorted((int(pos[i]), p, k) for i, p, k in notes)
     return beats, bars, notes, stats
 
@@ -402,6 +412,7 @@ NEAR = 1                  # sure hi-hats needed on each side
 FALLS, NEWS = 3.5, .6      # riding quarters: a cymbal falls less than this (dB in .1 s), and what is new on the off-beats (log of the rise)
 WASH = .2                 # riding a crash: how much more one transcriber hears a cymbal than a hi-hat
 RIDES = .35               # share of the hits around that must be heard as a ride
+DIES, REAL = .057, .307    # crash between the beats: what a dB of dying away faster costs, and the least that makes it real
 NO_RIDE = -20             # ride track this much quieter than the crash track (dB): no ride there
 OPEN_GAP = .22            # seconds without another hit that it takes to hear whether a hi-hat is open
 CRASHY = 2.0              # dB: how much more than a hi-hat a crash rings

@@ -18,7 +18,8 @@ A song is counted at one speed throughout; when the beat tracker switches to hal
 Cymbals that ring into each other (riding a crash or an open hi-hat) are written as quarters unless something new is heard on the
 off-beats. Which cymbal it is gets decided over a few beats, together with the 25 hits of the song that sound most alike. Against tabs of
 13 songs and two charts corrected by hand, that is the right cymbal 90% of the time. A rule that dropped extra eighths on one of these songs
-made nine others worse, so test a change on many songs. ../YARG-band/newdrums.py puts newly written drums into a finished full band song.
+made nine others worse, so test a change on many songs. While a crash is ridden, kicks between the beats used to get a crash of their own:
+one that dies away faster than the crashes around it is now left out. On songs the rule wasn't tuned on, that removes 85 of 154 wrong ones and 4 of about 200 right ones. ../YARG-band/newdrums.py puts newly written drums into a finished full band song.
 
 A hi-hat is only written as open if nothing else is hit in the next .22 s; before that, the next drum passed for a ringing hi-hat and
 hundreds were wrong. Open ones in faster playing are therefore written as closed. Toms are sorted into up to three groups by the pitches
