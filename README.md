@@ -57,4 +57,8 @@ This builds on other people's work, which is downloaded during set up and isn't 
 
 **Some of the models are for non-commercial use only (ADTOF), or don't state a license.** That's fine for practicing at home, but don't sell charts made with them. Check each project's own terms.
 
+## License
+
+The scripts and the editor are under the [MIT license](LICENSE). The files in `example` are not: they're under CC BY 4.0, with credit to Mr Smith ([details](example/README.md)). The AI models and libraries have their own terms, see above.
+
 Made by [dphaeker](https://github.com/dphaeker), with the help of Claude.
