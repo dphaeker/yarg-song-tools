@@ -12,6 +12,7 @@ The song folder gets song.opus (band without drums) and drums.opus (original dru
 """
 import argparse, glob, os, pickle, subprocess, sys
 import numpy as np, soundfile as sf, scipy.signal as ss
+import learned
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "YARG-drums"))
@@ -402,6 +403,7 @@ def transcribe(W, raw):
         for i in maybe[real < REAL]: del final[i]; stats["no_crash"] = stats.get("no_crash", 0) + 1
     notes += [(i, {"crash": CRASH, "open": OPEN, "closed": CLOSED, "ride": RIDE}[k], "n") for i, k in final.items()]
     notes = sorted((int(pos[i]), p, k) for i, p, k in notes)
+    if learned.there(): notes = learned.better(W, raw, locals(), notes, stats, snd)      # which cymbal, which tom
     return beats, bars, notes, stats
 
 

@@ -10,6 +10,11 @@ the original drums (drums.opus) apart; turn "Drums" down in YARG's volume settin
 Python libraries: audio-separator (models BS-Roformer-SW and MDX23C DrumSep), ADTOF-pytorch, dettato, Beat This!
 Some models are non-commercial or have no stated licence: fine for practising, not for selling charts.
 
+Which cymbal and which tom a hit is, `learned.py` decides, if there is a trained model in `model.nosync/` (two files, not part of this
+repository: without them the rules described below do it all, and `RULES_ONLY=1` switches back to the rules). It mixes decision trees, a small
+network that hears each hit and reads the song in order, and the rules. Trained on 112 songs; on songs the models had not seen, cymbals on the
+right pad went from 74 to 78% (78 songs better, 13 worse), toms on the right pad from 34 to 52%, and kicks and snares stayed at 95%.
+
 Known limits: 4/4 or 3/4 only, soft off-beat hi-hats are filled in by rule (only where something rings), open hi-hat, crash and ride get mixed up,
 fills are approximate, nothing faster than sixteenths (or six to a beat). Each beat is written straight, as triplets
 (shuffle) or as six (swung sixteenths), whichever fits the hits. A very light shuffle is written straight.
