@@ -2,6 +2,8 @@
 
 A small editor for fixing the songs in "YARG Songs" by ear and by eye. It runs in your browser, and only on your own computer.
 
+![Editing drums: each drum has its own row, over the sound of the recording](editor-drums.png)
+
 **To open it:** double-click `Edit charts.command`. A Terminal window opens and stays open while you edit; close it when you're done.
 Or from a terminal: `../YARG-recordings/.venv/bin/python editor.py ["SONGS FOLDER"]`
 
@@ -13,6 +15,8 @@ Or from a terminal: `../YARG-recordings/.venv/bin/python editor.py ["SONGS FOLDE
 - Guitar, bass and keys with five colors. These are separate from the real guitar and bass, so a fix in one isn't made in the other.
 
 Pro keys can't be edited yet.
+
+![Editing real guitar as tab, with fret numbers on the strings](editor-guitar.png)
 
 ## Using it
 

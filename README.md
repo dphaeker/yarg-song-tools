@@ -13,6 +13,10 @@ There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, share
 | [YARG-editor](YARG-editor/README.md) | An editor in your browser for fixing the finished charts: drums, guitar and bass tab, and vocals. |
 | [YARG-drums](YARG-drums/README.md) | Guitar Pro tab to a YARG song, with a computer-played backing track. The other two use its chart writer. |
 
+![The chart editor, showing the drums of the example song over the sound of the recording](YARG-editor/editor-drums.png)
+
+*The chart editor, with the drums of the example song*
+
 ## How an MP3 becomes a song
 
 1. The drums are separated from the band, and then into kick, snare, toms, hi-hat, ride and crash.
