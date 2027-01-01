@@ -8,7 +8,7 @@ ap = argparse.ArgumentParser(); ap.add_argument("audio"); ap.add_argument("--art
 ap.add_argument("--out", default=os.path.join(libs.HERE, "..", "YARG Songs")); a = ap.parse_args(); t0 = time.time()
 folder = os.path.join(a.out, g.safe(f"{a.artist} - {a.title}"))
 if os.path.isdir(folder) and libs.edited(folder):
-    sys.exit("This song was changed in the chart editor, and making it again would undo that. Use another --title, or move its folder out of ../YARG-editor/backups first.")
+    sys.exit("This song was changed in the chart editor, and making it again would undo that. Use another --title, or move its folder out of ../YARG-studio/backups first.")
 if os.path.isdir(folder) and not libs.ours(folder): sys.exit(f"{folder} is there already and wasn't made by this program. Use another --title or --out.")
 quiet = dict(stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 def run(cmd, what):

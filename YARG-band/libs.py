@@ -6,7 +6,7 @@ import certifi; os.environ.setdefault("SSL_CERT_FILE", certifi.where())
 
 def edited(folder):
     """Was this song changed by hand in the chart editor? Then it isn't written over"""
-    return os.path.isdir(os.path.join(HERE, "..", "YARG-editor", "backups", os.path.basename(os.path.normpath(folder))))
+    return os.path.isdir(os.path.join(HERE, "..", "YARG-studio", "backups", os.path.basename(os.path.normpath(folder))))
 
 def ours(folder):
     """Was this song made from a recording by these programs, and not from a tab or by someone else?"""

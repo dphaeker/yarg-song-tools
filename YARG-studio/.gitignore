@@ -1,0 +1,7 @@
+backups/
+takes/
+My playing (MIDI)/
+My timing.*
+steady.txt
+__pycache__/
+.venv
