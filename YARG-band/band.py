@@ -333,6 +333,13 @@ def pro_keys(ev, lead):
         for p in f: note(out, t, l, p)
     return part("PART REAL_KEYS_X", out)
 
+def storable(text):
+    """A chart's text has no room for other alphabets. They only turn up when a word was misheard: sing "la" there"""
+    import unicodedata
+    ok = lambda t: "".join(c for c in t if ord(c) < 256); t = ok(text.translate({0x2018: "'", 0x2019: "'", 0x201c: '"', 0x201d: '"', 0x2013: "-", 0x2014: "-"}))
+    if t != text: t = ok(unicodedata.normalize("NFKC", t)) if any(c.isalnum() for c in t) else "la" + t
+    return t
+
 def vocal_part(phrases, tick):
     out = []; last = 0; joined = []
     for ph in phrases:                                                            # one that starts right after another belongs to it
@@ -346,6 +353,7 @@ def vocal_part(phrases, tick):
             s, e = max(busy, tick(s)), min(b, tick(e))
             if e - s < 10: e = min(b, s + 10)
             if e <= s: continue
+            text = storable(text)
             out.append((s, 0, mido.MetaMessage("lyrics", text=text if p is not None else text + "#")))
             note(out, s, e - s, np.clip(round(p), 36, 84) if p is not None else 60); busy = e + 1
     return part("PART VOCALS", out)
