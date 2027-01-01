@@ -29,6 +29,7 @@ one that dies away faster than the crashes around it is now left out. On songs t
 A hi-hat is only written as open if nothing else is hit in the next .22 s; before that, the next drum passed for a ringing hi-hat and
 hundreds were wrong. Open ones in faster playing are therefore written as closed. Toms are sorted into up to three groups by the pitches
 in the song itself (the right tom 2 times in 3 against tabs). Soft toms in fills still get missed.
+Where the drummer plays the eighths on a tom like a hi-hat, `tomgroove.py` judges the whole passage at once (needs the trained model).
 
 A whole folder of "Artist - Title.mp3": run prepare.py FOLDER 0/2 and 1/2 side by side (slow part, about 80 s a song,
 safe to restart), then finish.py FOLDER --again (writes the songs, about 12 min for 150). table.py lists the results

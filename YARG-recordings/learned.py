@@ -7,6 +7,7 @@ Without a trained model (model.nosync/) or with RULES_ONLY=1 in the environment,
 """
 import os, pickle
 import numpy as np, soundfile as sf, scipy.signal as ss
+import tomgroove
 
 HERE = os.path.dirname(os.path.abspath(__file__)); MODEL = os.path.join(HERE, "model.nosync")
 EDGE = np.array([200, 400, 800, 1600, 2600, 3800, 5200, 7000, 9000, 11500, 15000])
@@ -160,4 +161,5 @@ def better(W, raw, v, notes, stats, snd):
     def load(s):
         if s not in kept: kept[s] = sf.read(snd(W + "/drums.wav") if s == "drums" else snd(f"{W}/kit/*({s})*"), dtype="float32")[0].mean(1)
         return kept[s]
-    f = measure(v, raw, notes, load); return decide(f, *ask(f, pictures(f["T"], load)), stats)
+    f = measure(v, raw, notes, load); trees, net = ask(f, pictures(f["T"], load)); notes = decide(f, trees, net, stats)
+    notes, stats["tom_grooves"] = tomgroove.steady(f["pos"], v["bars"], notes, net, tomgroove.listen(load, 44100, f["T"])); return notes
