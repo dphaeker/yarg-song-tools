@@ -6,12 +6,11 @@ A short instrumental rock song with a steady beat, to try the MP3 workflow with.
 - `Mr Smith - Rat Rod (from recording)` is the YARG song with drums only.
 - `Mr Smith - Rat Rod (full band)` adds guitar and bass, also for real guitar and bass. The song has no singing.
 
-To play them, copy the folders into your YARG songs folder and rescan.
+To play them, copy the folders into the songs folder of [Band Practice Studio](https://github.com/dphaeker/band-practice-studio) or YARG.
 
-To make them yourself, from the `YARG-recordings` folder (drums only) or the `YARG-band` folder (full band):
+To make the song yourself, drop the MP3 on Band Practice Studio. Or from its `converter` folder:
 
-    .venv/bin/python rec2yarg.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
-    .venv/bin/python fullband.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
+    .venv/bin/python fullband.py "../../yarg-song-tools/example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
 
 ## Credit and license
 

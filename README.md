@@ -1,68 +1,65 @@
 # YARG song tools
 
-Scripts that turn recordings (MP3s) and Guitar Pro tabs into songs for [YARG](https://github.com/YARC-Official/YARG). They're made for playing along at home with a drum kit, guitar, bass and voice, using [this version of YARG](https://github.com/dphaeker/YARG/tree/drum-latest).
+Scripts for people who make **many** songs with the MP3 converter of [Band Practice Studio](https://github.com/dphaeker/band-practice-studio), or who want to make the converter itself better.
 
-There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, shared under CC BY 4.0. **No other songs, recordings, tabs or AI models are included.** Use music you have the right to use, and keep the songs you make from it to yourself.
-
-## What's here
-
-| Folder | What it does |
-|---|---|
-| [YARG-recordings](YARG-recordings/README.md) | MP3 to a YARG song with a drum part. Start here. |
-| [YARG-band](YARG-band/README.md) | MP3 to a full band song with one command: drums, guitar, bass, keys and vocals, plus Real Guitar and Bass with strings and frets. Newer and less tested than the drums. |
-| [YARG-studio](YARG-studio/README.md) | Practice and edit in your browser: play the songs on a drum kit with a grade for your timing, and fix the finished charts (drums, guitar and bass tab, vocals). |
-| [YARG-drums](YARG-drums/README.md) | Guitar Pro tab to a YARG song, with a computer-played backing track. The other two use its chart writer. |
-
-![The chart editor, showing the drums of the example song over the sound of the recording](YARG-studio/editor-drums.png)
-
-*The chart editor, with the drums of the example song*
-
-## How an MP3 becomes a song
-
-1. The drums are separated from the band, and then into kick, snare, toms, hi-hat, ride and crash.
-2. Two drum transcribers listen to the drums. A note counts when it can really be heard in the separated sound.
-3. A beat tracker finds the beats and bars, so the chart follows the band's own tempo.
-4. The notes are placed on the beat, limited to two hands and two feet, and written as a YARG chart, with the band and the drums as separate sound files.
-
-It's all done on your own computer. The parts are the computer's best guess, so expect some mistakes, mostly in fills and soft hi-hats.
+**Looking for the converter, or the program to practice with?** They used to be here, and now they're in [Band Practice Studio](https://github.com/dphaeker/band-practice-studio). It turns an MP3 or a Guitar Pro tab into a song with drums, guitar, bass, keys and vocals, and lets you practice and edit it in your browser. Its songs also work in [YARG](https://github.com/YARC-Official/YARG). If you only want to add a few songs, that's all you need.
 
 ## Set up
 
-Made on a Mac with Apple silicon and Python 3.13. Keep the three folders next to each other. You also need [ffmpeg](https://ffmpeg.org), and Xcode's command line tools for the Guitar Pro backing track.
+1. Put Band Practice Studio next to this folder, and set up its converter as [its README](https://github.com/dphaeker/band-practice-studio/tree/main/converter) explains:
 
-    for d in YARG-drums YARG-recordings YARG-band; do
-      python3.13 -m venv $d/.venv && $d/.venv/bin/pip install -r $d/requirements.txt
-    done
-    mkdir -p "YARG Songs"
+       some folder/
+         band-practice-studio/
+         yarg-song-tools/
 
-Then make the example song, or use your own MP3:
+   Is it somewhere else? Then set `CONVERTER` to its `converter` folder.
+2. The scripts run with the converter's own Python. To keep the commands below short:
 
-    cd YARG-recordings
-    export SSL_CERT_FILE=$(.venv/bin/python -m certifi)
-    .venv/bin/python rec2yarg.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
+       alias py=../band-practice-studio/converter/.venv/bin/python
 
-For the whole band instead of only the drums:
+Made and tested on a Mac with Apple silicon.
 
-    cd ../YARG-band
-    .venv/bin/python fullband.py "../example/Mr Smith - Rat Rod.mp3" --artist "Mr Smith" --title "Rat Rod"
+## Many songs at once
 
-The first run downloads the AI models, about 1 GB for the separation alone. After that it's about 3 minutes a song. Add the "YARG Songs" folder in YARG's settings and rescan.
+The recordings need names like `Artist - Title.mp3`.
+
+| Command | What it does |
+|---|---|
+| `py scripts/prepare.py MP3S` | The slow part: takes every recording in the folder MP3S apart and listens to the drums. About 80 seconds a song. |
+| `py scripts/finish.py MP3S --out SONGS` | Writes a song with drums of each of them in the folder SONGS, named "(from recording)", and checks it. |
+| `py scripts/table.py` | One line for each of those songs, with a ! for the doubtful ones. |
+| `py scripts/verify.py SONGS` | A last check of the finished songs: length, loudness, and no more than two hands at a time. |
+| `scripts/run-all.sh SONGS MP3S` | Adds guitar, bass, keys and vocals: a full band version of each "(from recording)" song, two at a time in the background. |
+| `py scripts/allsongs.py SONGS MP3S --renew` | After a change to the converter: writes the vocals and bass of those songs again, in seconds. |
+| `py scripts/newdrums.py SONG WORKNAME OUT` | After a change to the drum converter: a copy of a full band song with its drums written again. |
+
+All of them can be stopped and started again, and songs that you changed in the studio are never written over.
+
+## Making the drum converter better
+
+What was heard of a song stays in the converter's `work` folder, in a folder for each song. So a change can be tried on many songs without listening to them again.
+
+| Command | What it does |
+|---|---|
+| `py scripts/chart.py WORKFOLDER...` | Writes the drum notes again from what was heard, and checks them. |
+| `py scripts/report.py --bars WORKFOLDER` | The timing against the sound, the bar lines and the number of notes, and every bar as text. |
+| `py scripts/stumbles.py WORKFOLDER...` | Where the beat tracker stumbles. |
+| `py scripts/barlines.py WORKFOLDER...` | Whether the bar lines are in the right place. |
+| `py scripts/tryset.py OUT cymbals.NO_RIDE=-15 WORKNAME...` | Tries another setting on some songs. The notes go into the folder OUT. |
+| `py scripts/tabcheck.py TABS OUT` | Scores those notes against the same songs made from a tab: right + extra - missing, for each kind of drum. |
+
+Test a change on many songs: a rule that fixed one song has often made several others worse. Tabs have mistakes too, so a perfect score isn't the goal.
+
+## Example song
+
+There's one [example song](example/README.md) to try, Rat Rod by Mr Smith, shared under CC BY 4.0. **No other songs, recordings, tabs or AI models are included.** Use music you have the right to use, and keep the songs you make from it to yourself.
 
 ## Credits
 
-This builds on other people's work, which is downloaded during set up and isn't part of this repository:
-
-- Separation: [audio-separator](https://github.com/nomadkaraoke/python-audio-separator), with the BS-Roformer-SW model and the MDX23C DrumSep model by aufr33 and jarredou
-- Drum transcription: [ADTOF-pytorch](https://github.com/xavriley/ADTOF-pytorch) by xavriley, based on [ADTOF](https://github.com/MZehren/ADTOF), and [dettato](https://github.com/kobimusic/dettato)
-- Beats: [Beat This!](https://github.com/CPJKU/beat_this)
-- Singing: [Whisper](https://github.com/openai/whisper) through mlx-whisper, and FCPE for pitch
-- Tabs and MIDI: [PyGuitarPro](https://github.com/Perlence/PyGuitarPro) and [mido](https://github.com/mido/mido)
-- The Real Guitar chart format: [YARG Real Guitar](https://github.com/extralifemike/YARG) by extralifemike
-
-**Some of the models are for non-commercial use only (ADTOF), or don't state a license.** That's fine for practicing at home, but don't sell charts made with them. Check each project's own terms.
+The separation, transcription and beat tracking are other people's work, which the converter downloads during its set up. [Band Practice Studio](https://github.com/dphaeker/band-practice-studio) lists all of it, with the licenses. **Some of the AI models are for non-commercial use only, or don't state a license.** That's fine for practicing at home, but don't sell charts made with them.
 
 ## License
 
-The scripts and the editor are under the [MIT license](LICENSE). The files in `example` are not: they're under CC BY 4.0, with credit to Mr Smith ([details](example/README.md)). The AI models and libraries have their own terms, see above.
+The scripts are under the [MIT license](LICENSE). The files in `example` are not: they're under CC BY 4.0, with credit to Mr Smith ([details](example/README.md)).
 
 Made by [dphaeker](https://github.com/dphaeker), with the help of Claude.
